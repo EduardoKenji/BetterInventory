@@ -108,7 +108,12 @@ presented, `_grid` is nil and the call crashes. Guard every call site with
 - `BackendManager.logout` (`backend_manager.lua` ~213) calls `Promise.reset()`
   and cancels every in-flight backend promise. The account-mutation guard
   hooks it (`hook_safe`) to reset its fence and the Auto Crafter in-flight
-  state; otherwise mutations stay blocked until restart.
+  state; otherwise mutations stay blocked until restart. Other features plug in
+  through `Guard.configure{ logout_resets = {...} }` (wired in
+  `BetterInventory.lua`: Curio buyer + consecration, operation arbiter for
+  manual/automatic discard); each runs in its own pcall and a reconfigure
+  replaces the table. New code that releases a lock in a promise callback must
+  add a reset there.
 
 ### Favorites
 

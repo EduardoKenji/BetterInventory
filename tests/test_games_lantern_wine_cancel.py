@@ -65,6 +65,16 @@ def main() -> None:
         assert(#popens == 0)
         assert(files[handle.cancel_path] ~= nil, "cancel marker not written")
         assert(removed[handle.output_path] and removed[handle.pid_path])
+        -- The unstarted script must stay: its EXIT trap removes itself and the marker.
+        assert(not removed[handle.script_path] and files[handle.script_path] ~= nil, "unstarted script deleted; cancel marker would leak")
+
+        -- With a known pid the script is killed, so its file can go.
+        local running = assert(wine_adapter.spawn("https://darktide.gameslantern.com/builds/12345678-1234-1234-1234-123456789abe", 3))
+        files[running.pid_path] = "4242"
+        popens, removed = {}, {}
+        wine_adapter.cleanup(running)
+        assert(#popens == 1 and string.find(popens[1], "kill -TERM 4242", 1, true))
+        assert(removed[running.script_path] and files[running.cancel_path] ~= nil)
 
         -- A finished process gets no marker (nothing would remove it).
         local finished = assert(wine_adapter.spawn("https://darktide.gameslantern.com/builds/12345678-1234-1234-1234-123456789abd", 2))

@@ -1030,6 +1030,21 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 		end
 	end
 
+	-- Backend logout cancelled a POST that may have reached the server; it never
+	-- settles. Report once as uncertain; its offer key and boundary stay committed.
+	function pass.abandon()
+		local uncertain = posts_inflight > 0
+		state.purchase_requests_inflight = math.max(0, state.purchase_requests_inflight - posts_inflight)
+		posts_inflight = 0
+		if not claim_report() then
+			return
+		end
+		report_purchase_outcomes(mod, purchased, insufficient, uncertain, report_context, report_account_key)
+		if uncertain and #purchased == 0 then
+			notify(mod, "automatic_curio_failed_title", mod:localize("automatic_curio_failed_description"))
+		end
+	end
+
 	state.purchase_pass = pass
 
 	local function commit_before_purchase()
@@ -1340,6 +1355,15 @@ CurioAcquisition.cancel = function(unloading)
 	state.rotation_boundary_ms = nil
 	state.operation_snapshot = nil
 	CurioProfiles.cancel()
+end
+
+-- Backend logout cancels every promise, so no POST, pass or Consecration write settles.
+CurioAcquisition.on_backend_logout = function()
+	local pass = state.purchase_pass
+	if pass then pcall(pass.abandon) end
+	state.purchase_requests_inflight = 0
+	pcall(Consecration.on_backend_logout)
+	CurioAcquisition.cancel()
 end
 
 CurioAcquisition.request_profile_discovery = function(force)

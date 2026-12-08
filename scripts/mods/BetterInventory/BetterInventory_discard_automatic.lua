@@ -457,6 +457,8 @@ function AutomaticDiscard.new(transaction, dependencies)
 		-- A cancelled final-revalidation GET never settles, so nothing else would
 		-- release its lease. A dispatched DELETE keeps its lease until it settles.
 		if promise and state.mutation_pipeline_inflight and not state.delete_inflight then
+			-- Invalidate the revalidation too: a late GET callback must not DELETE without the lease.
+			state.token = state.token + 1
 			release_mutation_pipeline(state.mutation_transaction_token)
 		end
 	end
@@ -754,6 +756,22 @@ function AutomaticDiscard.new(transaction, dependencies)
 			or state.hub_character_id ~= nil
 			or self._transaction:active_owner() == "automatic"
 			or enabled(mod) and is_morningstar()
+	end
+
+	-- Backend logout cancels the GET/DELETE in flight; nothing settles, so drop
+	-- every flag (the arbiter drops the lease). The next pass re-reads gear.
+	local arbiter = transaction and transaction._arbiter
+	if arbiter and type(arbiter.add_logout_listener) == "function" then
+		arbiter:add_logout_listener(function()
+			local token = state.token
+			for key in pairs(state) do
+				state[key] = nil
+			end
+			for key, value in pairs(new_state()) do
+				state[key] = value
+			end
+			state.token = token + 1
+		end)
 	end
 
 	return automatic

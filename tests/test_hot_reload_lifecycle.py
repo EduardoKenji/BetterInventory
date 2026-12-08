@@ -444,6 +444,39 @@ def main() -> None:
     )
     assert sort_hooks is True
 
+    # Logout resets are wired from the bootstrap; a reload replaces them, so a
+    # logout runs only the newest generation's resets, once each.
+    start = bootstrap.index("AccountMutationGuard.configure({")
+    stop = bootstrap.index("if type(CurioAcquisition.set_consecration_dependencies)", start)
+    guard_path = RUNTIME_ROOT / "BetterInventory_account_mutation_guard.lua"
+    lua.execute('package.preload["scripts/foundation/utilities/promise"] = function() return {} end')
+    lua.globals().ReloadGuard = lua.execute(guard_path.read_text(encoding="utf-8"), name=str(guard_path))
+    logout_calls = lua.execute(
+        r'''
+        local source = ...
+        local calls = {}
+        local function load_generation(tag)
+            local env = setmetatable({
+                AccountMutationGuard = ReloadGuard,
+                mod = {},
+                AutoCrafter = {},
+                CurioAcquisition = {on_backend_logout = function() calls[#calls + 1] = tag .. ":curio" end},
+                Features = {_operation_arbiter = {on_backend_logout = function() calls[#calls + 1] = tag .. ":discard" end}},
+            }, {__index = _G})
+            local chunk = assert((loadstring or load)(source, "bootstrap_guard_configure", "t", env))
+            if setfenv then setfenv(chunk, env) end
+            chunk()
+        end
+        load_generation("old")
+        load_generation("new")
+        ReloadGuard.on_backend_logout()
+        table.sort(calls)
+        return table.concat(calls, ",")
+        ''',
+        bootstrap[start:stop],
+    )
+    assert logout_calls == "new:curio,new:discard", logout_calls
+
     print("BetterInventory hot-reload lifecycle checks passed.")
 
 

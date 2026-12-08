@@ -1,4 +1,14 @@
 local OperationArbiter = {}
+-- Live arbiters, so a backend logout can reach the ones features.lua owns.
+local instances = setmetatable({}, { __mode = "k" })
+
+-- BackendManager.logout cancels every backend promise, so no settlement
+-- callback will ever release a lease taken before it.
+function OperationArbiter.on_backend_logout()
+	for arbiter in pairs(instances) do
+		pcall(arbiter.reset_after_logout, arbiter)
+	end
+end
 
 function OperationArbiter.new()
 	local state = {
@@ -10,6 +20,25 @@ function OperationArbiter.new()
 		view = nil,
 	}
 	local arbiter = {}
+	local logout_listeners = {}
+	instances[arbiter] = true
+
+	function arbiter:add_logout_listener(listener)
+		logout_listeners[#logout_listeners + 1] = listener
+	end
+
+	function arbiter:reset_after_logout()
+		state.token = state.token + 1
+		state.owner = nil
+		state.view = nil
+		state.popup_id = nil
+		state.manual_delete_inflight = false
+		state.manual_delete_transaction_token = nil
+
+		for _, listener in ipairs(logout_listeners) do
+			pcall(listener)
+		end
+	end
 
 	function arbiter:acquire(owner, view)
 		if state.owner then

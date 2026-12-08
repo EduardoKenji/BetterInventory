@@ -227,6 +227,7 @@ function Adapter.cleanup(handle)
 	if type(handle) ~= "table" then
 		return true
 	end
+	local script_path = handle.script_path
 	-- A done file means the process already exited; its PID may have been reused.
 	if not handle.completed and not read_file(handle.done_path, 64) then
 		-- Before any kill: the script's EXIT trap then removes files curl writes
@@ -240,10 +241,14 @@ function Adapter.cleanup(handle)
 		if pid and api and type(api.popen) == "function" then
 			local killer = api.popen("cmd /c start /unix /bin/kill -TERM " .. tostring(math.floor(pid)))
 			if killer then killer:close() end
+		elseif not pid then
+			-- Not started yet: leave the script so it can see the marker; its EXIT
+			-- trap then removes itself and the marker.
+			script_path = nil
 		end
 	end
 
-	cleanup_paths({ handle.output_path, handle.done_path, handle.status_path, handle.script_path, handle.pid_path })
+	cleanup_paths({ handle.output_path, handle.done_path, handle.status_path, handle.pid_path, script_path })
 
 	return true
 end

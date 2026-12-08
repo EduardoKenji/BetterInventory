@@ -157,6 +157,21 @@ def main() -> None:
         '''
     )
 
+    # UIWidget.create_definition seeds unset text values with "placeholder_text",
+    # so the custom-stat total label must not be gated on nil.
+    lua.execute(
+        r'''
+        local panel = PanelModule.new({})
+        local widget = {content = {custom_stat_total_label = "placeholder_text"}, style = {}}
+        panel:_refresh_custom_stat_widget(widget)
+        local label = widget.content.custom_stat_total_label
+        assert(label ~= "placeholder_text", "custom-stat total label kept UIWidget's placeholder")
+        widget.content.custom_stat_total_label = "changed elsewhere"
+        panel:_refresh_custom_stat_widget(widget)
+        assert(widget.content.custom_stat_total_label == "changed elsewhere", "label re-localized every frame")
+        '''
+    )
+
     print("Auto Crafter panel refresh tests passed.")
 
 

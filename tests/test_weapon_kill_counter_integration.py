@@ -693,6 +693,24 @@ def main() -> None:
         -- A different item on the widget invalidates the cached zero.
         zero_widget.content.item = {template_name = "combat_axe", item_type = "WEAPON"}
         for _, pass in ipairs(zero_widget.passes) do assert(not pass.visibility_function(zero_widget.content, zero_widget.style[pass.style_id])) end
+        -- WKC toggled in DMF while the same card lives: the cached zero follows it.
+        zero_widget.content.item = {template_name = "unused_sword", item_type = "WEAPON"}
+        local wkc_on = false
+        wkc_test_mod.is_enabled = function() return wkc_on end
+        local function zero_shown(expected, message)
+            for _, pass in ipairs(zero_widget.passes) do
+                assert(pass.visibility_function(zero_widget.content, zero_widget.style[pass.style_id]) == expected, message)
+            end
+        end
+        zero_shown(false, "disabled WKC shows no zero")
+        wkc_on = true
+        zero_shown(true, "enabling WKC did not recompute the zero")
+        zero_widget.content.wkc_kills = ""
+        brunt_frame(zero_widget)
+        assert(zero_widget.content.wkc_kills == "0")
+        wkc_on = false
+        zero_shown(false, "disabling WKC kept the cached zero")
+        wkc_test_mod.is_enabled = nil
         wkc_test_mod._overlay_kills_for_item = original_kills
     """)
 

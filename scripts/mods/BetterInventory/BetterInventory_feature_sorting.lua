@@ -48,8 +48,8 @@ Sorting.custom_name = function(mod, item)
 
 	local record = provider.get(mod, gear_id)
 
-	-- Name It "sub" names are subtitles; the card title (and so the sort) stays the native name.
-	return type(record) == "table" and record.name_target ~= "sub" and record.name or nil
+	-- Weapon "sub" names are subtitles, so the title (and the sort) stays native; Curio cards title any custom name.
+	return type(record) == "table" and (record.name_target ~= "sub" or item.item_type == "GADGET") and record.name or nil
 end
 
 Sorting.set_invalidation = function(callback)

@@ -251,6 +251,179 @@ def main() -> None:
         paste_facade,
     )
 
+    # Backend logout with the real controller and Games Lantern queue, in the
+    # preflighting and running states: the queue must go stopping -> stopped ->
+    # empty in the same call, release the account lock, and no new queue may
+    # start until a fresh probe clears the reconciliation requirement.
+    for target_state in ("preflighting", "running"):
+        logout_lua = LuaRuntime(unpack_returned_tuples=True)
+        logout_facade = logout_lua.execute(source, name=str(FACADE_PATH))
+        logout_lua.execute(
+            r'''
+            local facade, root, target_state = ...
+            package.preload["scripts/foundation/utilities/promise"] = function() return {} end
+            local function upvalue(name)
+                local index = 1
+                while true do
+                    local found, current = debug.getupvalue(facade.update, index)
+                    if not found then error("missing upvalue " .. name) end
+                    if found == name then return current end
+                    index = index + 1
+                end
+            end
+            local function resolved(value)
+                local promise = {}
+                function promise:next(callback)
+                    local result = callback(value)
+                    if type(result) == "table" and type(result.next) == "function" then return result end
+                    return resolved(result)
+                end
+                function promise:catch() return self end
+                return promise
+            end
+            local purchase = {}
+            function purchase:next(callback) self.next_callback = callback return self end
+            function purchase:catch(callback) self.catch_callback = callback return self end
+
+            local function target_offer()
+                return {
+                    offer_id = "offer-1", master_id = "weapon-1", parent_pattern = "pattern-1",
+                    display_name = "Test Weapon", price_amount = 100, price_type = "credits",
+                    base_stats = {
+                        {name = "damage_stat", display_name_key = "loc_stats_display_damage_stat"},
+                        {name = "mobility_stat", display_name_key = "loc_stats_display_mobility_stat"},
+                    },
+                }
+            end
+            local function build()
+                return {kind = "games_lantern_build", jobs = {{
+                    kind = "games_lantern_job", slot = "melee", offer = target_offer(),
+                    dump_stat = "damage_stat", dump_target = 60,
+                    perks = {{id = "perk-1", rarity = 4}, {id = "perk-2", rarity = 4}},
+                    blessings = {{id = "blessing-1", rarity = 4}, {id = "blessing-2", rarity = 4}},
+                    catalog = {available = true, perks = {}, blessings = {}},
+                }}}
+            end
+            local backend = {probes = 0, purchases = 0}
+            function backend:probe_snapshot()
+                self.probes = self.probes + 1
+                return resolved({
+                    character_id = "character-1",
+                    store = {available = true, offer_count = 1, offers = {target_offer()}},
+                    wallets = {currencies = {credits = {amount = 10000}}},
+                    gear = {available = true, item_count = 0, items = {}},
+                })
+            end
+            function backend:discover_weapon_catalog() return resolved({available = true, perks = {}, blessings = {}}) end
+            function backend:purchase_offer() self.purchases = self.purchases + 1 return purchase end
+            local context = {
+                current_character_id = function() return "character-1" end,
+                is_valid_brunt_view = function() return true end,
+                is_runtime_valid = function() return true end,
+            }
+            local lock = {token = nil, releases = 0}
+            local account_operation = {
+                acquire = function() if lock.token then return nil end lock.token = 7 return 7 end,
+                is_current = function(_, token) return token ~= nil and token == lock.token end,
+                release = function(_, token) assert(token == lock.token) lock.token = nil lock.releases = lock.releases + 1 return true end,
+            }
+            local values = {
+                auto_crafter_enable = true, auto_crafter_buy_until_target = true,
+                auto_crafter_target_dump_stat = "damage_stat", auto_crafter_dump_stat_target = 60,
+                auto_crafter_dump_stat_comparison = "exact", auto_crafter_cap_by_dockets = false,
+                auto_crafter_cap_by_max_purchases = true, auto_crafter_max_purchases = 1,
+                auto_crafter_best_candidate_fallback = false, auto_crafter_defer_bad_weapon_processing = false,
+                auto_crafter_favorite_result = false, auto_crafter_level_mastery_20 = false,
+                auto_crafter_request_mode = "sequential", auto_crafter_reuse_inventory_base = false,
+                auto_crafter_consecrate_transcendent = false, auto_crafter_upgrade_expertise_500 = false,
+                auto_crafter_allocate_mastery_points = false, auto_crafter_change_perks = false,
+                auto_crafter_change_blessings = false,
+            }
+            local real = {}
+            for _, name in ipairs({"core/controller", "core/hud_policy", "core/candidate_policy", "core/mastery_policy", "core/phase3_workflow", "core/phase4_workflow", "core/inventory_workflow", "core/imported_queue_workflow", "core/planner", "games_lantern/queue"}) do
+                real["auto_crafter/" .. name] = true
+            end
+            local stubs = {
+                ["auto_crafter/darktide/backend"] = {new = function() return backend end},
+                ["auto_crafter/darktide/context"] = {new = function() return context end},
+            }
+            local events = {}
+            local mod = {
+                io_dofile = function(_, path)
+                    local relative = string.gsub(path, "^BetterInventory/scripts/mods/BetterInventory/", "")
+                    if real[relative] then return dofile(root .. "/" .. relative .. ".lua") end
+                    return stubs[relative] or false
+                end,
+                get = function(_, id) return values[id] end,
+                info = function(_, _, message)
+                    local event = string.match(message, "^Games Lantern queue event=(%S+)")
+                    if event then events[#events + 1] = event end
+                end,
+                error = function() end,
+                localize = function(_, id) return id end,
+            }
+            local selected_offer = {offerId = "offer-1", masterId = "weapon-1"}
+            assert(facade.configure({
+                mod = mod,
+                account_operation = account_operation,
+                select_offer = function() return true end,
+                get_selected_offer = function(view) return view and selected_offer or nil end,
+            }) == true, "real Auto Crafter must configure")
+            local controller, queue = upvalue("controller"), upvalue("games_lantern_queue")
+            assert(controller and queue and queue.on_event, "real controller and queue must be composed")
+            local view = {}
+            local function settle_probe()
+                assert(facade.on_brunt_view_ready(view) == true)
+                for _ = 1, 4 do facade.update(0.5) end
+                assert(controller:snapshot().reconciliation_required == false, "probe must complete")
+            end
+
+            settle_probe()
+            assert(queue:install(build()) == true)
+            local policy = assert(controller:capture_queue_run_policy())
+            assert(controller:begin_queue_operation(policy) == true and lock.token == 7)
+            assert(queue:start(true) == true)
+            assert(queue:state() == "preflighting", queue:state())
+            if target_state == "running" then
+                for _ = 1, 8 do
+                    facade.update(0.5)
+                    if queue:state() == "running" then break end
+                end
+                assert(queue:state() == "running", queue:state())
+                assert(backend.purchases == 1 and controller:snapshot().operation_inflight == true)
+                assert(purchase.next_callback, "purchase promise must be pending")
+            end
+            assert(facade.is_busy() == true)
+            events = {}
+
+            facade.on_backend_logout()
+            local order = table.concat(events, ",")
+            local stopping, stopped = string.find(order, "queue_stopping", 1, true), string.find(order, "queue_stopped", 1, true)
+            assert(stopping and stopped and stopping < stopped, order)
+            assert(queue:state() == "empty" and queue:snapshot().job_count == 0, queue:state())
+            assert(facade.is_busy() == false)
+            assert(lock.token == nil and lock.releases == 1, "logout must release the account lock")
+            local snapshot = controller:snapshot()
+            assert(snapshot.reconciliation_required == true and snapshot.operation_inflight == false)
+            assert(snapshot.queue_operation_owner == false)
+
+            -- No new queue or run can start until a probe reconciles the account.
+            assert(controller:capture_queue_run_policy() == nil)
+            assert(controller:begin_queue_operation(policy) == false)
+            assert(controller:start_purchase_search() == false)
+            assert(lock.token == nil and backend.purchases == (target_state == "running" and 1 or 0))
+
+            settle_probe()
+            policy = assert(controller:capture_queue_run_policy())
+            assert(queue:install(build()) == true)
+            assert(controller:begin_queue_operation(policy) == true and lock.token == 7)
+            assert(queue:start(true) == true and queue:state() == "preflighting")
+            ''',
+            logout_facade,
+            (PROJECT_ROOT / "scripts" / "mods" / "BetterInventory").as_posix(),
+            target_state,
+        )
+
     print("Auto Crafter facade crash-containment checks passed.")
 
 

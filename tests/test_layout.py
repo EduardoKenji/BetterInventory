@@ -5345,6 +5345,35 @@ def main() -> None:
     )
     assert renamed_widget.content.better_inventory_full_display_name == "Emerald Blade"
     assert "Mk" not in renamed_widget.content.display_name
+    # Same rule on the Name It fallback (no BI record): never append a Mark to
+    # its primary name, but keep one the user typed.
+    mod.settings.enable_custom_item_name_and_colors = False
+    globals_.test_name_it_mod = lua.execute(
+        """
+        return {
+            get_custom_name = function(item, is_sub)
+                if not is_sub then return test_name_it_weapon_name end
+            end,
+        }
+        """
+    )
+    for typed_name in ("Emerald Blade", "Emerald Blade Mk VI"):
+        globals_.test_name_it_weapon_name = typed_name
+        single_line_weapon_blueprint.init(
+            None,
+            renamed_widget,
+            renamed_element,
+            None,
+            None,
+            lua.table_from({}),
+            None,
+            single_line_weapon_blueprint,
+        )
+        assert renamed_widget.content.better_inventory_full_display_name == typed_name
+        assert ("Mk" in renamed_widget.content.display_name) == typed_name.endswith(" Mk VI")
+    globals_.test_name_it_mod = None
+    globals_.test_name_it_weapon_name = None
+    mod.settings.enable_custom_item_name_and_colors = True
     mod.settings.force_weapon_name_single_line = False
 
     globals_.preserve_test_shading = False

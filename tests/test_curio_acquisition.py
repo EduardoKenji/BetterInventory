@@ -824,6 +824,21 @@ def main() -> None:
     )
     assert curio_profiles._test.class_is_enabled(globals_.test_mod, future_profile) is True
 
+    # Dauntless has its own checkbox; unchecking it excludes that class.
+    dauntless_profile = lua.table_from(
+        {
+            "character_id": "dauntless-character",
+            "archetype": lua.table_from(
+                {"name": "dauntless", "archetype_name": "loc_class_dauntless_name"}
+            ),
+        }
+    )
+    globals_.settings.automatic_curio_class_dauntless = False
+    assert curio_profiles._test.class_is_enabled(globals_.test_mod, dauntless_profile) is False
+    globals_.settings.automatic_curio_class_dauntless = True
+    assert curio_profiles._test.class_is_enabled(globals_.test_mod, dauntless_profile) is True
+    globals_.settings.automatic_curio_class_dauntless = None
+
     # An empty backend result never persists a mode change; Characters mode
     # simply has no enabled targets until real character IDs arrive.
     assert globals_.settings.automatic_curio_target_mode == "characters"
@@ -2080,10 +2095,58 @@ def main() -> None:
     lua.execute(
         """
         Managers.backend.interfaces.store.psyker_store = real_psyker_store
-        Managers.event.trigger = real_event_trigger
         storefront_hook = nil
         """
     )
+
+    # Teardown while a purchase POST is in flight reports nothing yet: the POST
+    # still settles and reports exactly once; a later cancel adds nothing.
+    globals_.notification_count = 0
+    globals_.purchase_pending = True
+    globals_.test_offer.offerId = "teardown-inflight-health"
+    globals_.revalidated_offer.offerId = "teardown-inflight-health"
+    globals_.captured_notification = None
+    purchases_before_teardown = globals_.purchase_count
+    module.begin_morningstar_pass(globals_.test_mod)
+    module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_teardown + 1
+    teardown_promise = globals_.pending_purchase_promise
+    module.cancel()
+    assert globals_.notification_count == 0
+    assert module.account_mutation_inflight() is True
+    teardown_promise.resolve(teardown_promise, lua.table_from({"items": lua.table_from([])}))
+    assert globals_.notification_count == 1
+    assert globals_.captured_notification.line_1 == "automatic_curio_purchased_title"
+    assert module.account_mutation_inflight() is False
+    module.cancel()
+    assert globals_.notification_count == 1
+
+    # Backend logout cancels the POST, so it never settles. The reset reports
+    # the possible spend once, frees the buyer, and keeps the offer blocked.
+    globals_.test_offer.offerId = "logout-inflight-health"
+    globals_.revalidated_offer.offerId = "logout-inflight-health"
+    globals_.notification_count = 0
+    purchases_before_logout = globals_.purchase_count
+    module.begin_morningstar_pass(globals_.test_mod)
+    module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_logout + 1
+    assert module.account_mutation_inflight() is True
+    module.on_backend_logout()
+    assert module.account_mutation_inflight() is False
+    assert module.is_busy() is False
+    assert globals_.notification_count == 1
+    assert globals_.captured_notification.line_1 == "automatic_curio_failed_title"
+    module.on_backend_logout()
+    module.cancel()
+    assert globals_.notification_count == 1
+    globals_.purchase_pending = False
+    module.begin_morningstar_pass(globals_.test_mod)
+    for _ in range(3):
+        module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_logout + 1
+    module.cancel()
+    globals_.pending_purchase_promise = None
+    lua.execute("Managers.event.trigger = real_event_trigger")
 
     # A hub entry with a scheduled pass fetches the account roster once: the
     # scan caches it, so entry discovery must not duplicate fetch_all_profiles.

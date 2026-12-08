@@ -1183,7 +1183,11 @@ function Panel.new(dependencies)
 		local queue_job = self:_selected_queue_job(queue)
 		local editor_enabled = not queue_job or queue and queue.state == "staged"
 
-		widget.content.custom_stat_total_label = widget.content.custom_stat_total_label or localize("auto_crafter_panel_custom_stat_total")
+		-- UIWidget seeds text values with "placeholder_text", so gate on a marker, not on nil.
+		if not widget.content.custom_stat_total_label_set then
+			widget.content.custom_stat_total_label = localize("auto_crafter_panel_custom_stat_total")
+			widget.content.custom_stat_total_label_set = true
+		end
 		if widget.content.custom_stat_total_value ~= total or not widget.content.custom_stat_total then
 			widget.content.custom_stat_total = tostring(total) .. "/380"
 			widget.content.custom_stat_total_value = total

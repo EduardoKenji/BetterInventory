@@ -73,6 +73,17 @@ function Consecration.cancel()
 	end
 end
 
+-- Backend logout cancels the read or POST in flight; it never settles. A sent
+-- write keeps its journal attempted_rarity, so the next poll re-verifies it.
+function Consecration.on_backend_logout()
+	elapsed = 0
+	poll_interval = 2
+	if request then
+		request.cancelled = true
+		finish(request)
+	end
+end
+
 function Consecration.busy()
 	return request ~= nil
 end

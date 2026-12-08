@@ -3,6 +3,7 @@ local Promise = require("scripts/foundation/utilities/promise")
 local Guard = {}
 local auto_crafter
 local additional_busy
+local logout_resets = {}
 local host_mod
 local owned_call_depth = 0
 local blocked_notice_keys = {}
@@ -97,6 +98,8 @@ function Guard.configure(dependencies)
 	host_mod = dependencies.mod or host_mod
 	auto_crafter = dependencies.auto_crafter or auto_crafter
 	additional_busy = dependencies.additional_busy or additional_busy
+	-- Replaced, not appended: a reconfigure can never duplicate or keep a stale reset.
+	logout_resets = dependencies.logout_resets or logout_resets
 	if host_mod and type(host_mod.persistent_table) == "function" then
 		fence = host_mod:persistent_table("account_write_fence", { generation = 0, pending = 0 })
 	end
@@ -140,6 +143,10 @@ function Guard.on_backend_logout()
 	if auto_crafter and type(auto_crafter.on_backend_logout) == "function" then
 		local ok, err = pcall(auto_crafter.on_backend_logout)
 		if not ok then log("error", "Auto Crafter logout reset failed: " .. tostring(err)) end
+	end
+	for name, reset in pairs(logout_resets) do
+		local ok, err = pcall(reset)
+		if not ok then log("error", tostring(name) .. " logout reset failed: " .. tostring(err)) end
 	end
 end
 

@@ -4032,7 +4032,50 @@ def main() -> None:
         assert features.morningstar_auto_discard_is_busy(mod) is False
         assert globals_.automatic_deleted_ids is None
         globals_.automatic_defer_fetch = False
+        # Even if cancel were ineffective, a late GET callback must not DELETE
+        # without the lease it just lost.
+        lua.eval(
+            "function(items) for _, callback in ipairs(automatic_pending_fetch.success_callbacks) do callback(items) end end"
+        )(automatic_inventory)
+        assert globals_.automatic_deleted_ids is None
+        assert features.discard_owner() is None
         features.cancel_morningstar_auto_discard()
+
+    # Backend logout cancels an in-flight automatic DELETE, so its callbacks
+    # never run; the logout reset must clear the pipeline and its lease.
+    globals_.automatic_defer_delete = True
+    globals_.captured_popup = None
+    globals_.automatic_deleted_ids = None
+    features.begin_morningstar_auto_discard(mod)
+    features.update_morningstar_auto_discard(mod, 5)
+    globals_.captured_popup.options[1].callback()
+    assert globals_.automatic_pending_delete is not None
+    assert features.morningstar_auto_discard_is_busy(mod) is True
+    globals_.TestOperationArbiter.on_backend_logout()
+    assert features.discard_owner() is None
+    assert features.morningstar_auto_discard_is_busy(mod) is False
+    assert features.defer_morningstar_auto_discard_for_account_operation(mod) is True
+    globals_.automatic_pending_delete = None
+    globals_.automatic_defer_delete = False
+    features.cancel_morningstar_auto_discard()
+
+    # The same holds for a manual native DELETE in flight.
+    lua.execute("arm_manual_delete()")
+    mod.settings.quick_discard_mode = "manual"
+    globals_.captured_popup = None
+    features.request_quick_discard(mod, layout, quick_discard_view)
+    globals_.captured_popup.options[1].callback()
+    assert features.manual_discard_settlement_active() is True
+    globals_.TestOperationArbiter.on_backend_logout()
+    assert features.manual_discard_settlement_active() is False
+    assert features.discard_owner() is None
+    # Logout closes every view; the inventory reopened after login starts clean.
+    quick_discard_view._better_inventory_discard_pending = False
+    manual_popup_count = globals_.captured_popup_count
+    features.request_quick_discard(mod, layout, quick_discard_view)
+    assert globals_.captured_popup_count == manual_popup_count + 1
+    globals_.captured_popup.options[2].callback()
+    mod.settings.quick_discard_mode = "automatic"
 
     # Automatic mode uses a non-blocking notification when the completed scan
     # has no eligible candidates, regardless of confirmation behavior.

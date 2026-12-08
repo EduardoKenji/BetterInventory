@@ -323,7 +323,71 @@ def test_backend_logout_reset():
     print("Backend logout fence reset regressions passed.")
 
 
+def test_logout_resets_after_hot_reload():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        package.preload["scripts/foundation/utilities/promise"] = function()
+            return {rejected=function(err) return {rejected=true, error_value=err} end}
+        end
+        BackendManager = {logout=function() end}
+        package.preload["scripts/foundation/managers/backend/backend_manager"] = function() return BackendManager end
+        persistent, safe_hooks, calls = {}, {}, {}
+        test_mod = {
+            hook=function() end,
+            hook_safe=function(_, target, method, handler) safe_hooks[#safe_hooks + 1] = handler end,
+            error=function() end, info=function() end,
+            persistent_table=function(_, name, default) persistent[name] = persistent[name] or default; return persistent[name] end,
+        }
+        function resets(tag)
+            return {
+                broken = function() error("boom") end,
+                curio = function() calls[#calls + 1] = tag .. ":curio" end,
+                discard = function() calls[#calls + 1] = tag .. ":discard" end,
+            }
+        end
+        function pending()
+            local p = {}
+            function p:next(success, failure) self.success = success; return self end
+            return p
+        end
+    """)
+    source = GUARD_PATH.read_text(encoding="utf-8")
+    lua.globals().Old = lua.execute(source, name=str(GUARD_PATH))
+    lua.globals().New = lua.execute(source, name=str(GUARD_PATH))
+    lua.execute("""
+        Old.configure({mod=test_mod, logout_resets=resets("old")})
+        Old.install_hooks(test_mod)
+        Old.configure({mod=test_mod, logout_resets=resets("old2")})
+        Old.install_hooks(test_mod)
+        -- The old generation observes a write; then DMF reloads the mod.
+        local stale = pending()
+        Old.with_owned_call(function() return stale end)
+        assert(New.has_pending() == false)
+        New.configure({mod=test_mod, logout_resets=resets("new")})
+        New.install_hooks(test_mod)
+        assert(New.has_pending())
+        -- DMF unloads the old hooks on reload, so only the newest handler runs.
+        safe_hooks[#safe_hooks](BackendManager)
+        assert(not New.has_pending())
+        table.sort(calls)
+        -- One failing reset cannot skip the others; each runs exactly once.
+        assert(#calls == 2 and calls[1] == "new:curio" and calls[2] == "new:discard", table.concat(calls, ","))
+        -- The cancelled write's late callback cannot release a newer one.
+        local fresh = pending()
+        New.with_owned_call(function() return fresh end)
+        stale.success({})
+        assert(New.has_pending())
+        -- A reconfigure without resets keeps the current ones.
+        calls = {}
+        New.configure({mod=test_mod})
+        safe_hooks[#safe_hooks](BackendManager)
+        assert(#calls == 2 and not New.has_pending())
+    """)
+    print("Hot-reload logout reset regressions passed.")
+
+
 if __name__ == "__main__":
     main()
     test_reload_fence()
     test_backend_logout_reset()
+    test_logout_resets_after_hot_reload()

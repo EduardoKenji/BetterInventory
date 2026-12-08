@@ -210,6 +210,22 @@ def main():
         assert(#writes==7)
         -- A new context polls promptly again.
         balance=100; context="hub:after-backoff"; tick(2); assert(#writes==8)
+        -- Backend logout cancels the in-flight POST, so it never settles. The
+        -- reset frees the worker, its lease and native writes.
+        assert(Worker.mutation_inflight() and Guard.has_pending())
+        Guard.on_backend_logout(); Worker.on_backend_logout(); last_write=nil -- cancelled, never settles
+        assert(not Worker.busy() and not lease and not Guard.has_pending())
+        assert(Guard.intercept("crafting.upgrade_gadget_rarity", function() return "native" end, {}) == "native")
+        -- The journal keeps attempted_rarity: an unchanged rarity is never re-sent,
+        tick(); assert(#writes==8 and not Worker.busy())
+        -- and a landed upgrade is re-verified before the next step is sent.
+        gear.z.rarity=gear.z.rarity+1; tick(); assert(#writes==9)
+        -- A successful write resets the back-off: the next poll comes within 2 s,
+        -- and a later stall backs off from 30 s again.
+        complete(); balance=0; local polled=reads; tick(2); assert(reads==polled+1)
+        polled=reads; tick(29); assert(reads==polled); tick(1); assert(reads==polled+1)
+        balance=100; tick(); assert(#writes==10)
+        complete()
     ''')
     print("Curio FIFO, default option, authoritative rarity, materials, cancellation, restart/reload and account fences passed.")
 

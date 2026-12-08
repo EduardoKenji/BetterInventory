@@ -75,6 +75,29 @@ def main() -> None:
     assert arbiter.is_current(arbiter, "automatic", next_token) is True
     assert arbiter.release(arbiter, "automatic", next_token)[0] is True
 
+    # Backend logout cancels the manual DELETE, so its settlement never runs:
+    # the module-level reset must free the lease and run instance listeners.
+    logout_token = arbiter.acquire(arbiter, "manual", view)
+    logout_promise = lua.execute(
+        "return {next = function(self, callback) self.callback = callback return self end, "
+        "catch = function(self, callback) self.catch_callback = callback return self end}"
+    )
+    settled = lua.eval("function() settlement_callback_count = settlement_callback_count + 1 end")
+    assert arbiter.observe_manual_settlement(arbiter, logout_promise, settled) is True
+    lua.execute("logout_listener_count = 0")
+    arbiter.add_logout_listener(arbiter, lua.eval("function() error('listener failure') end"))
+    arbiter.add_logout_listener(arbiter, lua.eval("function() logout_listener_count = logout_listener_count + 1 end"))
+    factory.on_backend_logout()
+    assert lua.globals().logout_listener_count == 1
+    assert arbiter.active_owner(arbiter) is None
+    assert arbiter.manual_settlement_active(arbiter) is False
+    assert arbiter.is_current(arbiter, "manual", logout_token) is False
+    after_logout = arbiter.acquire(arbiter, "automatic")
+    assert after_logout is not None
+    logout_promise.callback("late")
+    assert lua.globals().settlement_callback_count == 1
+    assert arbiter.is_current(arbiter, "automatic", after_logout) is True
+
     print("BetterInventory operation arbiter tests passed.")
 
 

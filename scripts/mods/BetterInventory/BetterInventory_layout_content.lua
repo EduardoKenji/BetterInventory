@@ -1727,7 +1727,7 @@ local function format_item_name(mod, widget, element, append_mark_to_name, force
 		content.sub_display_name = ""
 
 		if preserve_custom_mark then
-			append_weapon_mark(content, item)
+			append_weapon_mark(content, item, true)
 		end
 
 		return

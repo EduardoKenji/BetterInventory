@@ -3595,6 +3595,67 @@ def main() -> None:
 			assert(controller._search == nil and h.token == nil and h.releases == 1)
 		end
 
+		-- Logout during a Games Lantern queue run whose purchase is still in flight:
+		-- the queue-owned run ends (not resumable), the lock is freed, and a late
+		-- settle of the cancelled purchase promise cannot touch state again.
+		do
+			local h = {token = nil, releases = 0, purchase = pending()}
+			local account_operation = {
+				acquire = function() if h.token then return nil end h.token = 93 return 93 end,
+				is_current = function(_, token) return token ~= nil and token == h.token end,
+				release = function(_, token)
+					assert(token == h.token)
+					h.releases = h.releases + 1
+					h.token = nil
+					return true
+				end,
+			}
+			local backend = {purchases = 0}
+			function backend:purchase_offer(_) self.purchases = self.purchases + 1 return h.purchase end
+			local reporter = reports()
+			CurrentOffer = raw_offer()
+			local controller = Controller.new({backend = backend, planner = Planner, context = context(), settings = base_settings(), reporter = reporter, account_operation = account_operation, get_selected_offer = function(view) return view and CurrentOffer or nil end})
+			controller._snapshot = snapshot_with(nil)
+			controller._active_view = {}
+			controller._view_is_valid = true
+			local job = {
+				kind = "games_lantern_job", queue_id = "queue-logout", job_id = "queue-logout:1",
+				offer = target_offer(), dump_stat = "damage_stat", dump_target = 60,
+				perks = {{id = "perk-1", rarity = 4}, {id = "perk-2", rarity = 4}},
+				blessings = {{id = "blessing-1", rarity = 4}, {id = "blessing-2", rarity = 4}},
+				catalog = {available = true, perks = {}, blessings = {}},
+			}
+			assert(controller:set_imported_job(job) == true)
+			local policy = assert(controller:capture_queue_run_policy())
+			assert(controller:begin_queue_operation(policy) == true and h.token == 93)
+			assert(controller:start_purchase_search() == true)
+			local before = controller:snapshot()
+			assert(before.queue_operation_owner == true and before.run_imported_job ~= nil)
+			assert(before.operation_inflight == true and backend.purchases == 1)
+			assert(h.purchase.next_callback and h.purchase.catch_callback, "purchase promise must be pending")
+
+			controller:on_backend_logout()
+			local function check_logged_out()
+				local snapshot = controller:snapshot()
+				assert(controller:is_busy() == false)
+				assert(snapshot.operation_inflight == false and snapshot.operation_quarantined == false)
+				assert(snapshot.reconciliation_required == true and snapshot.queue_operation_owner == false)
+				assert(snapshot.run_imported_job == nil and snapshot.imported_job == nil)
+				assert(controller._search == nil and controller._resume_gear_id == nil)
+				assert(h.token == nil and h.releases == 1)
+				assert(controller:start_purchase_search() == false and backend.purchases == 1)
+			end
+			check_logged_out()
+			local event_count = #reporter.events
+			local phase = controller:snapshot().phase
+
+			-- The cancelled promise firing late (success or failure) is inert.
+			assert(pcall(h.purchase.next_callback, {items = {{gear_id = "late-gear"}}}))
+			assert(pcall(h.purchase.catch_callback, "late failure"))
+			check_logged_out()
+			assert(#reporter.events == event_count and controller:snapshot().phase == phase)
+		end
+
 		-- A manual run compares Brunt's selection with the key frozen at run start;
 		-- an authoritative refresh between steps must not absorb a selection change.
 		do

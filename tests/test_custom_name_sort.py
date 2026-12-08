@@ -92,6 +92,13 @@ def main():
         table.sort(layout, view._sort_options[1].sort_function)
         assert(layout[1].item.gear_id == "axe")
         assert(Sorting.custom_name(mod, {gear_id = "axe"}) == nil)
+        -- Curio cards title any custom name, "sub" included, so their sort follows it.
+        local curio = {gear_id = "curio", native_name = "Blessed Curio", item_type = "GADGET"}
+        custom["curio"] = {name = "Zeta", name_target = "sub"}
+        assert(Sorting.custom_name(mod, curio) == "Zeta")
+        local curio_layout = {{item = curio}, entry("plain", "Club")}
+        table.sort(curio_layout, view._sort_options[1].sort_function)
+        assert(curio_layout[1].item.gear_id == "plain", "Curio sub name sorted by native name")
 
         -- ItemSorting's own Name options (new/equipped/MyFavorites groups inside
         -- an opaque closure) keep their comparator; custom names are not applied.
@@ -109,7 +116,97 @@ def main():
         local item_sorting_layout = {entry("axe", "Axe"), entry("plain", "Club")}
         table.sort(item_sorting_layout, item_sorting_view._sort_options[1].sort_function)
         assert(item_sorting_layout[1].item.gear_id == "plain")
+        -- With ItemSorting on, a comparator outside BI's definitions copy (native
+        -- or another mod's) still follows custom names.
+        assert(Sorting.is_item_sorting_comparator(item_sorting_name) == true)
+        assert(Sorting.is_item_sorting_comparator(native_name_sort) == false)
+        custom["axe"] = {name = "Zulu"}
+        Sorting.invalidate_custom_names()
+        local function first_by_name(sort_function)
+            local other_view = {_sort_options = {{order = "asc", sort_function = sort_function}}}
+            manager().configure(mod, other_view)
+            local other_layout = {entry("axe", "Axe"), entry("plain", "Club")}
+            table.sort(other_layout, other_view._sort_options[1].sort_function)
+            return other_layout[1].item.gear_id
+        end
+        assert(first_by_name(native_name_sort) == "plain", "non-ItemSorting comparator lost custom names")
+        -- No definitions copy: every comparator may be ItemSorting's, so none gets custom names.
+        Sorting.set_integration({is_enabled = function() return true end})
+        assert(Sorting.definitions() == nil)
+        assert(Sorting.is_item_sorting_comparator(native_name_sort) == true)
+        assert(first_by_name(native_name_sort) == "axe")
+        -- ItemSorting disabled: nothing is treated as its comparator.
+        Sorting.set_integration({is_enabled = function() return false end})
+        assert(Sorting.is_item_sorting_comparator(native_name_sort) == false)
+        assert(first_by_name(native_name_sort) == "plain")
         Sorting.set_integration(nil)
+
+        -- A custom name equal to another item's native name ties; the native
+        -- comparator breaks the tie whatever the input order.
+        custom["axe"] = {name = "Club"}
+        Sorting.invalidate_custom_names()
+        for _, layout in ipairs({{entry("axe", "Axe"), entry("plain", "Club")}, {entry("plain", "Club"), entry("axe", "Axe")}}) do
+            table.sort(layout, view._sort_options[1].sort_function)
+            assert(layout[1].item.gear_id == "axe" and layout[2].item.gear_id == "plain")
+        end
+
+        -- Randomized: ties, priorities and custom names must form a valid strict
+        -- weak order (no "invalid order function") and sort to one order.
+        math.clamp = math.clamp or function(value, low, high) return math.max(low, math.min(high, value)) end
+        math.randomseed(4040)
+        local names = {"Axe", "Blade", "Club", "Maul", "Zulu"}
+        local entries = {}
+        for i = 1, 80 do
+            local id = string.format("g%02d", i)
+            local roll = math.random(4)
+            custom[id] = roll == 1 and {name = names[math.random(#names)]} or roll == 2 and {name = names[math.random(#names)], name_target = "sub"} or nil
+            entries[i] = {item = {gear_id = id, native_name = names[math.random(#names)], dump = math.random(3) == 1 and (59 + math.random(4)) or nil}}
+        end
+        Sorting.invalidate_custom_names()
+        local tie_broken_sort = function(left, right)
+            if left.item.native_name ~= right.item.native_name then
+                return left.item.native_name < right.item.native_name
+            end
+            return left.item.gear_id < right.item.gear_id
+        end
+        local reference
+        for _, order in ipairs({"asc", "desc"}) do
+            for run = 1, 8 do
+                local random_view = {_sort_options = {{order = order, sort_function = tie_broken_sort}}}
+                local random_manager = Sorting.new_comparator_manager({
+                    begin_view_session = function() end,
+                    contracts = {
+                        safe_call = function(callback, ...) return true, callback(...) end,
+                        safe_method = function() return false, nil end,
+                    },
+                    is_armoury_sort_view = function() return false end,
+                    is_sortable_view = function() return true end,
+                    name_sort_order = function(option) return option.order end,
+                    perfect_roll_dump_stat_value = function(item) return item.dump end,
+                    register_view_session_cleanup = function() end,
+                })
+                random_manager.configure(mod, random_view)
+                local compare = random_view._sort_options[1].sort_function
+                local layout = {}
+                for i = 1, #entries do layout[i] = entries[i] end
+                for i = #layout, 2, -1 do
+                    local j = math.random(i)
+                    layout[i], layout[j] = layout[j], layout[i]
+                end
+                table.sort(layout, compare)
+                for i = 1, #layout do
+                    for j = i + 1, #layout do
+                        assert(not compare(layout[j], layout[i]), "inconsistent order at " .. i .. "/" .. j)
+                    end
+                end
+                local ids = {}
+                for i = 1, #layout do ids[i] = layout[i].item.gear_id end
+                ids = table.concat(ids, ",")
+                if run == 1 then reference = ids end
+                assert(ids == reference, "shuffled input sorted differently")
+                random_manager.restore(random_view)
+            end
+        end
     ''')
 
     # A rename must re-sort open views even with Equipment Text Search off
