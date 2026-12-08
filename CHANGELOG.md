@@ -2,33 +2,13 @@
 
 ## 3.9.0 - Unreleased
 
-Darktide 1.13.4 compatibility release (audited against Darktide-Source-Code `e46b8926c`, 1.13.0 → 1.13.4), plus the 3.8.0 file-by-file audit fixes (see docs/v3.8.0-file-by-file-audit.md). Version 3.8.0 was never released; its changes ship here.
+Darktide 1.14.0 compatibility release (audited against Darktide-Source-Code `293af811c`, see docs/v3.9.0-darktide-1.14.0-audit.md), plus the 3.8.0 file-by-file audit fixes (see docs/v3.8.0-file-by-file-audit.md).
 
-- Keep Character Overview weapon names clear of the left edge and vertical rarity/stars when weapon perk text is hidden (Nexus report: loudeman).
-- Evenly space Character Overview blessing names and rank symbols between the weapon name and card bottom when weapon perk text is hidden.
-- Character Cosmetics View Improved compatibility: unowned preview cosmetics (`__locked` / `__is_preview_item`) are restored to the owned starting item before the loadout is saved. Previously one fabricated gear id failed the whole backend equip batch, logged "Failed to persist loadout" and left the character unequipped (Nexus report: planetbrown).
-- Auto Crafter: a Brunt family purchase that returns a sibling mark without the frozen dump stat is now an ordinary miss instead of a terminal "authoritative weapon did not expose configured dump stat" failure. Example: Duelling Sword Mk V has Defences while Mk II/IV have Cleave Damage (Nexus bug: joblauder).
-- Auto Crafter: new **Include mastery leveling purchases in Ordo dockets cap** option (off by default). When enabled, the docket cap also bounds mastery fodder bought after a fallback or exact target was accepted; previously those purchases always continued past the cap (Nexus bug: CrinkleSnap).
-- Auto Crafter: when the selected mark itself lacks the frozen dump stat (broken stat resolution), fail after one purchase instead of treating every roll as a miss and draining the budget.
-- Auto Crafter: a favorited Transcendent level-500 weapon is treated as a finished build and is no longer reused as a crafting base (its perks/blessings could be overwritten), except for this session's interrupted run and Games Lantern queue jobs. An interrupted run resumed after a game restart buys a fresh weapon instead.
-- Auto Crafter: release the quarantine left by a character change or context exit once in-flight fodder upgrades settle; previously the crafter stayed busy until reload.
-- Discard: items with a custom name or colours are never automatic/quick-discard candidates; manual discard fails closed when profile presets cannot be read.
-- Curio buyer: favorite purchased Curios on the character they were bought for, not the active character.
-- Auto Crafter: clear the previous run's Phase 4/mastery state at start so the HUD cannot replay a stale completion.
-- Equipment persistence: ignore slot changes that are not equippable (no gear id, not always-owned) instead of scheduling futile retries.
-- Curio buyer: an empty character scan no longer permanently switches targeting to Classes (which could widen purchases to every enabled class); it buys nothing that pass.
-- Inventory options panel: the profile revision no longer aliases panel flag bits after 256 revisions.
-- Curio buyer: fix an undefined constant that aborted the whole account scan when any storefront offer was unreadable.
-- Curio buyer: skip building full item instances for non-Curio gear when counting owned Curios (less work and garbage per scan).
-- Settings: code fallbacks now match data.lua defaults (Auto Crafter enable, highlight border widths, new-item highlight mode, overview dump-stat-only, rarity rating modes).
-- Weapon Kill Counter: pass WKC's per-instance flag so its per-instance kill icon is shown, at WKC's own icon scale.
-- Localization: add the missing Auto Crafter Active Queue string, replace a corrupted zh-CN sorting tooltip, and add zh-CN for the name editor and panel focus global strings.
-- Search: Darktide copies base-class methods into each view class, so search presentation/filter hooks on the item grid base never reached Inventory, Armoury, Hadron or Melk views; install forwarders so tab switches re-capture search and hide mode filters correctly.
-- Code quality: remove about 480 lines of dead code (unused aliases, constants and functions found via the Lua AST), including a load-time pcall(require) in the Curio buyer.
-- Tests: the AST structure check now rejects ALL_CAPS constants read without a declaration in the same file.
-- Controller focus: skip grid selection on panels/grids that have not been presented yet (crash guard).
-- Localization: add missing melee/ranged Character Overview mirror requirement strings (en, zh-CN).
-- Games Lantern import: both the Windows and Wine/Proton curl adapters send a descriptive BetterInventory User-Agent; Cloudflare now rejects curl's default agent with HTTP 403 (Discord report: reisei).
+- Darktide 1.14.0: every hooked method, required game module and called game function was re-checked; none changed in a way that affects BetterInventory.
+- Automatic Curio buyer: new class checkbox for Darktide 1.14.0's new archetype (`dauntless`, labelled "Dauntless" until its public name is confirmed). Its Curio storefront was already reachable; the checkbox lets you exclude it.
+- Custom names: a weapon renamed without its Mark no longer gets "Mk III" (or similar) re-added at the end. A Mark you type yourself is still kept when a long title is shortened (Nexus report: fcknexusmods).
+- Sorting: Darktide's Name A-Z / Z-A in Inventory and the Armoury now order weapons and Curios by their custom name when they have one (Nexus request: 5zY7rqRfzm5hwgRYh). Items without custom names sort exactly as before. ItemSorting's own Name choices keep their new/equipped/favourite grouping and native names, and Hadron's views are unchanged.
+- Rarity colours: Darktide 1.14.0 made the rarity-0 colour fully transparent; the rarity tag and rarity-rating colours now fall back to their defaults for items without a rarity instead of turning invisible.
 - Auto Crafter: turning the feature off mid-run now stops the run with a terminal event and releases the shared account lock (a Games Lantern queue stayed "running" and the Curio buyer stayed blocked until the view closed).
 - Auto Crafter: after a controller update crash the Games Lantern queue now settles out of "stopping", so `is_busy()` no longer blocks every native purchase/craft/delete/favorite for the rest of the session; the HUD shows the failure.
 - Auto Crafter: a fast-upgrade start failure while a purchase is pending now quarantines the run instead of releasing the account lock; auxiliary aborts and reconciliation stops release the lock once nothing is in flight.
@@ -85,6 +65,36 @@ Darktide 1.13.4 compatibility release (audited against Darktide-Source-Code `e46
 - Errors thrown inside an owned Auto Crafter account mutation are rethrown unchanged (level 0), so crash logs no longer blame `BetterInventory_account_mutation_guard.lua`.
 - Settings: more first-load fallbacks now match data.lua: unset search non-match behaviour dims (not unchanged); unset equipped/new-item highlight modes count as their dash defaults, so their dash sub-options are no longer greyed and the "mode default" colour is gold, not white; unset inventory-options focus and custom name/colour keybinds use their default keys instead of no binding. The drift guard now also flags bare `mod:get("id")` reads of string settings with no fallback.
 - Maintenance: moved the 133 zh-CN Auto Crafter strings into `BetterInventory_localization_zh_cn_auto_crafter.lua`; `localization_zh_cn.lua` drops from 101,981 to 89,255 bytes, so its 100 KB size exception is removed. Merged translations unchanged.
+
+## 3.8.0 - Released on Nexus Mods
+
+Darktide 1.13.4 compatibility release (audited against Darktide-Source-Code `e46b8926c`, 1.13.0 → 1.13.4). Built from commit `2d7a522`.
+
+- Keep Character Overview weapon names clear of the left edge and vertical rarity/stars when weapon perk text is hidden (Nexus report: loudeman).
+- Evenly space Character Overview blessing names and rank symbols between the weapon name and card bottom when weapon perk text is hidden.
+- Character Cosmetics View Improved compatibility: unowned preview cosmetics (`__locked` / `__is_preview_item`) are restored to the owned starting item before the loadout is saved. Previously one fabricated gear id failed the whole backend equip batch, logged "Failed to persist loadout" and left the character unequipped (Nexus report: planetbrown).
+- Auto Crafter: a Brunt family purchase that returns a sibling mark without the frozen dump stat is now an ordinary miss instead of a terminal "authoritative weapon did not expose configured dump stat" failure. Example: Duelling Sword Mk V has Defences while Mk II/IV have Cleave Damage (Nexus bug: joblauder).
+- Auto Crafter: new **Include mastery leveling purchases in Ordo dockets cap** option (off by default). When enabled, the docket cap also bounds mastery fodder bought after a fallback or exact target was accepted; previously those purchases always continued past the cap (Nexus bug: CrinkleSnap).
+- Auto Crafter: when the selected mark itself lacks the frozen dump stat (broken stat resolution), fail after one purchase instead of treating every roll as a miss and draining the budget.
+- Auto Crafter: a favorited Transcendent level-500 weapon is treated as a finished build and is no longer reused as a crafting base (its perks/blessings could be overwritten), except for this session's interrupted run and Games Lantern queue jobs. An interrupted run resumed after a game restart buys a fresh weapon instead.
+- Auto Crafter: release the quarantine left by a character change or context exit once in-flight fodder upgrades settle; previously the crafter stayed busy until reload.
+- Discard: items with a custom name or colours are never automatic/quick-discard candidates; manual discard fails closed when profile presets cannot be read.
+- Curio buyer: favorite purchased Curios on the character they were bought for, not the active character.
+- Auto Crafter: clear the previous run's Phase 4/mastery state at start so the HUD cannot replay a stale completion.
+- Equipment persistence: ignore slot changes that are not equippable (no gear id, not always-owned) instead of scheduling futile retries.
+- Curio buyer: an empty character scan no longer permanently switches targeting to Classes (which could widen purchases to every enabled class); it buys nothing that pass.
+- Inventory options panel: the profile revision no longer aliases panel flag bits after 256 revisions.
+- Curio buyer: fix an undefined constant that aborted the whole account scan when any storefront offer was unreadable.
+- Curio buyer: skip building full item instances for non-Curio gear when counting owned Curios (less work and garbage per scan).
+- Settings: code fallbacks now match data.lua defaults (Auto Crafter enable, highlight border widths, new-item highlight mode, overview dump-stat-only, rarity rating modes).
+- Weapon Kill Counter: pass WKC's per-instance flag so its per-instance kill icon is shown, at WKC's own icon scale.
+- Localization: add the missing Auto Crafter Active Queue string, replace a corrupted zh-CN sorting tooltip, and add zh-CN for the name editor and panel focus global strings.
+- Search: Darktide copies base-class methods into each view class, so search presentation/filter hooks on the item grid base never reached Inventory, Armoury, Hadron or Melk views; install forwarders so tab switches re-capture search and hide mode filters correctly.
+- Code quality: remove about 480 lines of dead code (unused aliases, constants and functions found via the Lua AST), including a load-time pcall(require) in the Curio buyer.
+- Tests: the AST structure check now rejects ALL_CAPS constants read without a declaration in the same file.
+- Controller focus: skip grid selection on panels/grids that have not been presented yet (crash guard).
+- Localization: add missing melee/ranged Character Overview mirror requirement strings (en, zh-CN).
+- Games Lantern import: both the Windows and Wine/Proton curl adapters send a descriptive BetterInventory User-Agent; Cloudflare now rejects curl's default agent with HTTP 403 (Discord report: reisei).
 
 ## 3.7.4 - Unreleased
 

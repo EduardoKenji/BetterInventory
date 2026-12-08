@@ -4,8 +4,8 @@ Durable facts about Darktide, DMF and this codebase that were verified against
 source. Read this before re-researching any of them. Each entry names where it
 was confirmed, so it can be re-checked after a game or DMF update.
 
-Last verified: v3.8.0, Darktide 1.13.4 (`Darktide-Source-Code` `e46b8926c`),
-installed DMF as of 2026-10-22, 2026-11-05.
+Last verified: v3.9.0, Darktide 1.14.0 (`Darktide-Source-Code` `293af811c`),
+2026-12-08. DMF facts last checked 2026-11-05.
 
 ## Engine and framework behavior
 
@@ -88,6 +88,16 @@ presented, `_grid` is nil and the call crashes. Guard every call site with
     `table.make_locked` tables.
   - `EquipmentPersistence` restores the owned starting item for those slots
     before native equip runs.
+
+### Archetypes, storefronts and rarity 0 (1.14.0)
+
+- `StoreNames.by_archetype` (`settings/backend/store_names.lua`) is generated
+  from `ArchetypeSettings.archetype_names_array`, so a new class gets storefronts
+  without a BI change. 1.14.0 added `dauntless`. BI's per-class lists
+  (`CurioProfiles.ARCHETYPE_SETTINGS`, the Curio panel rows, data.lua,
+  option dependencies, `verify.ps1`, `test_settings.py`) still need the new id.
+- Since 1.14.0, rarity 0 colours are fully transparent and native blueprints skip
+  rarity colouring for `rarity <= 0`. Never colour text from `RaritySettings[0]`.
 
 ### Favorites
 
@@ -174,6 +184,9 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
 1. `git -C ../../Darktide-Source-Code pull --ff-only`, then
    `git diff --name-only <old> <new>`. The previous baseline is recorded in the
    latest `docs/v*-audit.md`.
+   `git diff --name-only` misses nothing, but hooks defined as
+   `Class.method = function (...)` (not `function Class.method`) and views declared
+   via `_declare_view(...)` need matching patterns when scripting the check.
 2. Intersect the changed files with BI's surface:
    - `require` paths;
    - `mod:hook*` targets, including class-name strings and

@@ -1099,6 +1099,11 @@ return expand_splices({
 										type = "checkbox",
 										default_value = true,
 									},
+									{
+										setting_id = "automatic_curio_class_dauntless",
+										type = "checkbox",
+										default_value = true,
+									},
 								},
 							},
 							{

@@ -25,6 +25,32 @@ local STORE_VANILLA_SETTINGS = {
 	"enable_vanilla_name_desc",
 }
 
+local item_customization_provider
+
+Sorting.set_item_customization_provider = function(provider)
+	item_customization_provider = type(provider) == "table" and provider or nil
+end
+
+-- Bumped on every rename so open views drop cached sort names.
+local custom_name_generation = 0
+
+Sorting.invalidate_custom_names = function()
+	custom_name_generation = custom_name_generation + 1
+end
+
+Sorting.custom_name = function(mod, item)
+	local provider = item_customization_provider
+	local gear_id = item and item.gear_id
+
+	if not gear_id or not provider or type(provider.get) ~= "function" or mod:get("enable_custom_item_name_and_colors") == false then
+		return nil
+	end
+
+	local record = provider.get(mod, gear_id)
+
+	return type(record) == "table" and record.name or nil
+end
+
 Sorting.set_invalidation = function(callback)
 	invalidate_view = type(callback) == "function" and callback or function() end
 end
@@ -164,6 +190,32 @@ end
 -- feature-specific predicates and session callbacks, but this module owns
 -- wrapper identity, external replacement detection, weak registration, and
 -- restoration.
+-- ItemSorting's own Name options rank new, equipped and MyFavorites items
+-- before the name inside opaque closures; a custom-name key would skip those
+-- groups, so leave them intact. BI builds those options from its definitions
+-- copy (preserve_native_options), so identity identifies them.
+Sorting.is_item_sorting_comparator = function(sort_function)
+	if not Sorting.is_enabled() then
+		return false
+	end
+
+	local groups = type(definitions) == "table" and definitions.customized_vanilla_methods
+
+	if type(groups) ~= "table" then
+		return true
+	end
+
+	for _, group in pairs(groups) do
+		for _, definition in ipairs(type(group) == "table" and group or {}) do
+			if type(definition) == "table" and definition.sort_function == sort_function then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
 Sorting.new_comparator_manager = function(dependencies)
 	local manager = {}
 	-- Sort-option tables belong to Darktide's live view and survive a DMF
@@ -260,11 +312,11 @@ Sorting.new_comparator_manager = function(dependencies)
 		return priority
 	end
 
-	local function reset_priority_cache(view)
-		local priority_cache = view._better_inventory_sort_priority_cache
+	local function reset_view_cache(view, key)
+		local cache = view[key]
 
-		if type(priority_cache) ~= "table" then
-			view._better_inventory_sort_priority_cache = setmetatable({}, {
+		if type(cache) ~= "table" then
+			view[key] = setmetatable({}, {
 				__mode = "k",
 			})
 			return
@@ -273,9 +325,65 @@ Sorting.new_comparator_manager = function(dependencies)
 		-- Resorting after each settled query previously allocated another weak
 		-- cache. Reuse the view-owned table so repeated searches produce no cache
 		-- garbage while still recomputing mutable favorite/equipped priorities.
-		for layout_entry in pairs(priority_cache) do
-			priority_cache[layout_entry] = nil
+		for layout_entry in pairs(cache) do
+			cache[layout_entry] = nil
 		end
+	end
+
+	local function reset_priority_cache(view)
+		reset_view_cache(view, "_better_inventory_sort_priority_cache")
+		reset_view_cache(view, "_better_inventory_sort_name_cache")
+	end
+
+	-- The name the card shows: the custom name when set, else the native
+	-- display name, normalized exactly as Items.compare_item_name does.
+	local function shown_sort_name(mod, view, layout_entry)
+		if view._better_inventory_sort_name_generation ~= custom_name_generation then
+			reset_view_cache(view, "_better_inventory_sort_name_cache")
+			view._better_inventory_sort_name_generation = custom_name_generation
+		end
+
+		local cache = view._better_inventory_sort_name_cache
+		local cached = cache and cache[layout_entry]
+
+		if cached ~= nil then
+			return cached
+		end
+
+		local item = layout_entry and (layout_entry.real_item or layout_entry.item)
+		local name = item and Sorting.custom_name(mod, item)
+
+		if type(name) ~= "string" or name == "" then
+			local ok, native_name = dependencies.contracts.safe_call(Items.display_name, item)
+
+			name = ok and type(native_name) == "string" and native_name or ""
+		end
+
+		name = string.gsub(name, "[\n\r]", "")
+
+		if cache then
+			cache[layout_entry] = name
+		end
+
+		return name
+	end
+
+	-- Nexus request: Name sorts follow custom names. Comparing the shown name for
+	-- every pair (not only customized ones) keeps the order consistent for
+	-- table.sort; uncustomized pairs compare exactly like the native comparator.
+	local function shown_name_order(mod, view, left, right, descending)
+		local left_name = shown_sort_name(mod, view, left)
+		local right_name = shown_sort_name(mod, view, right)
+
+		if left_name == right_name then
+			return nil
+		end
+
+		if descending then
+			return left_name > right_name
+		end
+
+		return left_name < right_name
 	end
 
 	manager.configure = function(mod, view)
@@ -319,6 +427,7 @@ Sorting.new_comparator_manager = function(dependencies)
 
 			if type(original_sort) == "function" and not option._better_inventory_original_sort then
 				option._better_inventory_original_sort = original_sort
+				local name_order = type(dependencies.name_sort_order) == "function" and not Sorting.is_item_sorting_comparator(original_sort) and dependencies.name_sort_order(option) or nil
 				local better_inventory_sort = function(left, right)
 					-- Search is the outermost, stable partition. Existing BetterInventory
 					-- priorities and the selected ItemSorting/native comparator remain the
@@ -338,6 +447,14 @@ Sorting.new_comparator_manager = function(dependencies)
 						return left_priority > right_priority
 					end
 
+					if name_order then
+						local shown_order = shown_name_order(mod, view, left, right, name_order == "desc")
+
+						if shown_order ~= nil then
+							return shown_order
+						end
+					end
+
 					return original_sort(left, right)
 				end
 				option._better_inventory_wrapped_sort = better_inventory_sort
@@ -350,6 +467,8 @@ Sorting.new_comparator_manager = function(dependencies)
 	manager.restore = function(view)
 		if view then
 			view._better_inventory_sort_priority_cache = nil
+			view._better_inventory_sort_name_cache = nil
+			view._better_inventory_sort_name_generation = nil
 		end
 
 		local sort_options = view and view._sort_options

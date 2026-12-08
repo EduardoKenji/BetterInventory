@@ -11,7 +11,8 @@ large inventories easier to use, with optional purchasing and crafting tools.
 
 > Development version: **v3.9.0**. The changelog marks this version unreleased;
 > live-game acceptance for the recent automation and audit fixes remains pending.
-> See the [Darktide 1.13.4 compatibility audit](docs/v3.8.0-darktide-1.13.4-audit.md),
+> See the [Darktide 1.14.0 compatibility audit](docs/v3.9.0-darktide-1.14.0-audit.md),
+> [Darktide 1.13.4 compatibility audit](docs/v3.8.0-darktide-1.13.4-audit.md),
 > [release audit](docs/v3.7.3-release-audit.md) and
 > [Darktide 1.13 compatibility/performance audit](docs/v3.7.2-compatibility-performance-audit.md).
 

@@ -4223,6 +4223,7 @@ def main() -> None:
             "item": lua.table_from(
                 {
                     "item_type": "GADGET",
+                    "rarity": 5,
                     "traits": lua.table_from(
                         [
                             lua.table_from(
@@ -4283,6 +4284,14 @@ def main() -> None:
     curio_element.item.test_rarity_color = lua.table_from([255, 30, 40, 50])
     blueprint.update_data(test_grid, curio_widget, curio_element)
     assert tuple(curio_widget.style.rarity_tag.color[index] for index in range(1, 5)) == (255, 30, 40, 50)
+
+    # Darktide 1.14.0 made rarity 0 (the nil fallback) fully transparent; such
+    # items keep the tag's default colour instead of an invisible one.
+    curio_element.item.rarity = 0
+    blueprint.update_data(test_grid, curio_widget, curio_element)
+    assert tuple(curio_widget.style.rarity_tag.color[index] for index in range(1, 5)) == (255, 4, 5, 6)
+    curio_element.item.rarity = 5
+    blueprint.update_data(test_grid, curio_widget, curio_element)
 
     # Enhanced Descriptions spells these modifiers as "Maximum". The setting
     # applies to both the innate line and supported secondary Curio perks.
@@ -5008,7 +5017,11 @@ def main() -> None:
                         }
                     elseif gear_id == "single-line-weapon" then
                         return {
-                            name = "John Darktide\\nHelbore Lasgun",
+                            name = "John Darktide\\nHelbore Lasgun Mk VI",
+                        }
+                    elseif gear_id == "renamed-without-mark" then
+                        return {
+                            name = "Emerald Blade",
                         }
                     end
                 end,
@@ -5309,6 +5322,29 @@ def main() -> None:
     # the three-column Slug spill where the final mark character wrapped even
     # though the crop helper considered the title an exact-width fit.
     assert single_line_rendered_width <= 145 - 16
+
+    # Nexus report (fcknexusmods): a custom name the user typed without the
+    # Mark must not get it re-appended.
+    renamed_element = lua.eval("table.clone")(narrow_weapon_element)
+    renamed_element.item.gear_id = "renamed-without-mark"
+    renamed_widget = lua.table_from(
+        {
+            "content": lua.table_from({}),
+            "style": lua.table_from({"display_name": single_line_name_style}),
+        }
+    )
+    single_line_weapon_blueprint.init(
+        None,
+        renamed_widget,
+        renamed_element,
+        None,
+        None,
+        lua.table_from({}),
+        None,
+        single_line_weapon_blueprint,
+    )
+    assert renamed_widget.content.better_inventory_full_display_name == "Emerald Blade"
+    assert "Mk" not in renamed_widget.content.display_name
     mod.settings.force_weapon_name_single_line = False
 
     globals_.preserve_test_shading = False

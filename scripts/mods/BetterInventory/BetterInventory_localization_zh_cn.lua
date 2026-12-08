@@ -40,6 +40,7 @@ local localization = {
 	automatic_curio_class_adamant = "法务官",
 	automatic_curio_class_broker = "巢都渣滓",
 	automatic_curio_class_cryptic = "护教军",
+	automatic_curio_class_dauntless = "Dauntless",
 	option_requires_automatic_curio_acquisition = "需要启用自动获取珍品。",
 	option_requires_automatic_curio_classes_mode = "请选择职业作为珍品获取目标模式。",
 	option_requires_automatic_curio_characters_mode = "请选择角色作为珍品获取目标模式。",

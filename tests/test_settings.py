@@ -2073,6 +2073,7 @@ def main() -> None:
 		"automatic_curio_class_adamant",
 		"automatic_curio_class_broker",
 		"automatic_curio_class_cryptic",
+		"automatic_curio_class_dauntless",
 		"automatic_curio_types_group",
 		"automatic_curio_classes_group",
 		"automatic_curio_characters_group",
@@ -2634,6 +2635,7 @@ def main() -> None:
     assert entries_by_id["automatic_curio_target_mode"].disabled is True
     assert entries_by_id["automatic_curio_buy_health"].disabled is True
     assert entries_by_id["automatic_curio_class_cryptic"].disabled is True
+    assert entries_by_id["automatic_curio_class_dauntless"].disabled is True
     assert entries_by_id["automatic_curio_types_group"].indentation_level == 2
     assert entries_by_id["automatic_curio_classes_group"].indentation_level == 2
     assert entries_by_id["automatic_curio_characters_group"].indentation_level == 2
@@ -2732,6 +2734,7 @@ def main() -> None:
     assert entries_by_id["automatic_curio_buy_wounds"].disabled is False
     assert entries_by_id["automatic_curio_class_veteran"].disabled is False
     assert entries_by_id["automatic_curio_class_cryptic"].disabled is False
+    assert entries_by_id["automatic_curio_class_dauntless"].disabled is False
     assert entries_by_id["automatic_curio_classes_group"].disabled is False
     assert entries_by_id["automatic_curio_characters_group"].disabled is True
     settings.automatic_curio_target_mode = "characters"
@@ -2740,6 +2743,7 @@ def main() -> None:
     assert entries_by_id["automatic_curio_characters_group"].disabled is False
     assert entries_by_id["automatic_curio_class_veteran"].disabled is True
     assert entries_by_id["automatic_curio_class_cryptic"].disabled is True
+    assert entries_by_id["automatic_curio_class_dauntless"].disabled is True
     assert active_character_entry.disabled is False
     assert empty_character_entry.disabled is True
     assert (
@@ -3278,6 +3282,8 @@ def main() -> None:
         if localized_values["zh-cn"] == localized_values["en"]
     }
     assert untranslated_chinese == {
+        # Darktide 1.14.0 class; public name unconfirmed, label is its internal id.
+        "automatic_curio_class_dauntless",
         "custom_item_editor_keybind_e",
         "custom_item_editor_keybind_i_view",
         "custom_item_editor_keybind_lt",
@@ -4069,6 +4075,7 @@ def main() -> None:
         "automatic_curio_class_adamant",
         "automatic_curio_class_broker",
         "automatic_curio_class_cryptic",
+        "automatic_curio_class_dauntless",
     ):
         assert defaults[class_setting] is True
     assert defaults["curio_primary_stat_font_size"] == 16

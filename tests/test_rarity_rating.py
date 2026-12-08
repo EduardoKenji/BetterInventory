@@ -158,6 +158,11 @@ def main() -> None:
     assert "{" not in compact_widget.content.better_inventory_weapon_rarity_rating
     assert rating._test.rarity_name(transcendent) == "Transcendent"
     transcendent.display_rarity = "Transcendent"
+    # Darktide 1.14.0: rarity 0 (and nil) resolve to a fully transparent colour.
+    for no_rarity in (0, None):
+        uncoloured = lua.table_from({"rarity": no_rarity, "color": lua.table_from([0, 0, 0, 0])})
+        assert tuple(rating._test.rarity_color(uncoloured)[index] for index in range(1, 5)) == (255, 255, 255, 255)
+    assert rating._test.rarity_color(transcendent)[2] == 240
 
     # Reconfiguring a reused blueprint replaces owned passes instead of growing
     # the template, and horizontal modes remain weapon-only.

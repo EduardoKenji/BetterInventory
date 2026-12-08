@@ -405,6 +405,9 @@ local localization = {
 	automatic_curio_class_cryptic = {
 		en = "Skitarii",
 	},
+	automatic_curio_class_dauntless = {
+		en = "Dauntless",
+	},
 	automatic_curio_buyer_inventory_label = {
 		en = "Automatic Curio Buyer",
 	},

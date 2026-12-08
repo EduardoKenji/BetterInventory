@@ -1175,7 +1175,7 @@ def main() -> None:
 
     assert len(curio_profiles._test.ARCHETYPE_SETTINGS) == 0  # Lua maps have no array length.
     archetype_count = lua.eval("function(values) local count = 0 for _ in pairs(values) do count = count + 1 end return count end")
-    assert archetype_count(curio_profiles._test.ARCHETYPE_SETTINGS) == 7
+    assert archetype_count(curio_profiles._test.ARCHETYPE_SETTINGS) == 8
 
     # DMF validates the character rows as part of BetterInventory's static data
     # schema. The runtime hook only binds names and backend IDs; it must never add

@@ -541,6 +541,10 @@ if type(Layout.set_item_customization_provider) == "function" then
 	Layout.set_item_customization_provider(ItemCustomization)
 end
 
+if type(Features._sorting) == "table" and type(Features._sorting.set_item_customization_provider) == "function" then
+	Features._sorting.set_item_customization_provider(ItemCustomization)
+end
+
 if type(Layout.set_custom_tier_provider) == "function" then
 	Layout.set_custom_tier_provider(CustomTier)
 end
@@ -598,6 +602,9 @@ if type(ItemCustomization.set_change_listener) == "function" then
 	ItemCustomization.set_change_listener(function()
 		if type(Layout.invalidate_item_customization_tracking) == "function" then
 			Layout.invalidate_item_customization_tracking()
+		end
+		if type(Features._sorting) == "table" and type(Features._sorting.invalidate_custom_names) == "function" then
+			Features._sorting.invalidate_custom_names()
 		end
 		if type(Features.search_settings_changed) == "function" then
 			Features.search_settings_changed("customization_changed")

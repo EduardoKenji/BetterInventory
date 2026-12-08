@@ -1,4 +1,7 @@
 {
+  "test_custom_name_sort.py": [
+    {"name": "name_sorts_follow_custom_names", "risk": "medium", "start_line": 1, "end_line": 112}
+  ],
   "test_sort_option_visibility.py": [
     {"name": "direct_visibility_preserves_native_indices_and_scope", "risk": "high", "start_line": 1, "end_line": 123}
   ],
@@ -31,7 +34,7 @@
     {"name": "single_pass_resolution_and_layout_generation_invalidation", "risk": "high", "start_line": 550, "end_line": 695}
   ],
   "test_rarity_rating.py": [
-    {"name": "two_profiles_split_tiers_mixed_melk_and_live_color_updates", "risk": "high", "start_line": 1, "end_line": 385}
+    {"name": "two_profiles_split_tiers_mixed_melk_and_live_color_updates", "risk": "high", "start_line": 1, "end_line": 390}
   ],
   "test_coverage_support.py": [
     {"name": "multiple_lua_runtimes_merge_without_overwriting_earlier_coverage", "risk": "high", "start_line": 1, "end_line": 21}
@@ -273,10 +276,10 @@
     {"name": "card_geometry", "risk": "high", "start_line": 617, "end_line": 1542},
     {"name": "weapon_modifier_data_only_resolution", "risk": "critical", "start_line": 1543, "end_line": 2016},
     {"name": "content_and_resource_ownership", "risk": "high", "start_line": 2017, "end_line": 3244},
-    {"name": "integration_boundaries", "risk": "medium", "start_line": 3245, "end_line": 5623},
-    {"name": "overview_rarity_modes_geometry_and_item_rebind", "risk": "high", "start_line": 5624, "end_line": 5900},
-    {"name": "blessing_wrap_height_and_cruncher_rebind", "risk": "high", "start_line": 5901, "end_line": 5952},
-    {"name": "native_global_store_card_geometry", "risk": "critical", "start_line": 5953, "end_line": 6060}
+    {"name": "integration_boundaries", "risk": "medium", "start_line": 3245, "end_line": 5686},
+    {"name": "overview_rarity_modes_geometry_and_item_rebind", "risk": "high", "start_line": 5687, "end_line": 5963},
+    {"name": "blessing_wrap_height_and_cruncher_rebind", "risk": "high", "start_line": 5964, "end_line": 6015},
+    {"name": "native_global_store_card_geometry", "risk": "critical", "start_line": 6016, "end_line": 6101}
   ],
   "test_operation_arbiter.py": [
     {"name": "manual_automatic_exclusion", "risk": "critical", "start_line": 20, "end_line": 34},
@@ -294,8 +297,8 @@
     {"name": "migration_preservation", "risk": "high", "start_line": 488, "end_line": 640},
     {"name": "character_overview_transition_retirement", "risk": "critical", "start_line": 641, "end_line": 676},
     {"name": "character_overview_refresh", "risk": "high", "start_line": 677, "end_line": 1912},
-    {"name": "localization_contract", "risk": "medium", "start_line": 1913, "end_line": 3183},
-    {"name": "defaults_and_bootstrap_contract", "risk": "high", "start_line": 3184, "end_line": 4232}
+    {"name": "localization_contract", "risk": "medium", "start_line": 1913, "end_line": 3187},
+    {"name": "defaults_and_bootstrap_contract", "risk": "high", "start_line": 3188, "end_line": 4239}
   ],
   "test_settings_registry.py": [
     {"name": "duplicate_detection", "risk": "high", "start_line": 63, "end_line": 123},

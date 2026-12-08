@@ -43,6 +43,8 @@ local function option_id(option)
 	end
 end
 
+SortOptions.option_id = option_id
+
 local function option_enabled(mod, option)
 	local id = option_id(option)
 	-- Unknown third-party choices remain available.

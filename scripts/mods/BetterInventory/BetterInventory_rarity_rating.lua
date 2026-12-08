@@ -173,6 +173,11 @@ local function rarity_name(item)
 end
 
 local function rarity_color(item)
+	-- Darktide 1.14.0 made rarity 0 (and nil, its fallback) fully transparent.
+	if (tonumber(item and item.rarity) or 0) <= 0 then
+		return DEFAULT_COLOR
+	end
+
 	local ok, value = pcall(Items.rarity_color, item)
 
 	if not ok or type(value) ~= "table" then
@@ -408,6 +413,7 @@ RarityRating.HORIZONTAL_ROW_HEIGHT = HORIZONTAL_ROW_HEIGHT
 RarityRating._test = {
 	effective_rarity = effective_rarity,
 	first_utf8_character = first_utf8_character,
+	rarity_color = rarity_color,
 	rarity_name = rarity_name,
 }
 

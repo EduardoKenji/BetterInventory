@@ -387,7 +387,8 @@ foreach ($settingId in @(
 	"automatic_curio_class_ogryn",
 	"automatic_curio_class_adamant",
 	"automatic_curio_class_broker",
-	"automatic_curio_class_cryptic"
+	"automatic_curio_class_cryptic",
+	"automatic_curio_class_dauntless"
 )) {
 	if ($data -notmatch ('setting_id\s*=\s*"' + [regex]::Escape($settingId) + '"[\s\S]*?default_value\s*=\s*true')) {
 		throw "Automatic Curio acquisition class must default to enabled: $settingId"

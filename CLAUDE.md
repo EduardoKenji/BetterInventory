@@ -6,7 +6,8 @@ Read `docs/engineering-notes.md` before researching engine, DMF, mod
 compatibility or release workflow questions. It records facts already verified
 against source, so they don't need re-deriving. Other references:
 - architecture and ownership: `docs/architecture.md`
-- latest release audit and deferred findings: `docs/v3.8.0-darktide-1.13.4-audit.md`
+- latest release audit: `docs/v3.9.0-darktide-1.14.0-audit.md`; deferred
+  findings: `docs/v3.8.0-darktide-1.13.4-audit.md`
 - what users see: `docs/user-guide.md`
 
 ## Locations

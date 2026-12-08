@@ -898,6 +898,11 @@ local function panel_curio_buyer_class_entry(mod, layout, view, row)
 			label_id = "automatic_curio_class_cryptic",
 			setting_id = "automatic_curio_class_cryptic",
 		},
+		{
+			content_id = "dauntless",
+			label_id = "automatic_curio_class_dauntless",
+			setting_id = "automatic_curio_class_dauntless",
+		},
 	}
 
 	return panel_checkbox_group_entry(mod, layout, view, "better_inventory_curio_buyer_classes_" .. row, settings)
@@ -1513,6 +1518,11 @@ sort_comparator_manager = Features._sorting.new_comparator_manager({
 		return Features.perfect_roll_dump_stat_value(item)
 	end,
 	is_sortable_view = is_sortable_view,
+	name_sort_order = function(option)
+		local id = SortOptions.option_id(option)
+
+		return id == "name_asc" and "asc" or id == "name_desc" and "desc" or nil
+	end,
 	register_view_session_cleanup = Features.register_view_session_cleanup,
 	search_rank = function(view, entry)
 		return type(Features.search_rank) == "function" and Features.search_rank(view, entry) or 0

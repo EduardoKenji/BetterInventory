@@ -18,6 +18,7 @@ local ARCHETYPE_SETTINGS = {
 	adamant = "automatic_curio_class_adamant",
 	broker = "automatic_curio_class_broker",
 	cryptic = "automatic_curio_class_cryptic",
+	dauntless = "automatic_curio_class_dauntless",
 	ogryn = "automatic_curio_class_ogryn",
 	psyker = "automatic_curio_class_psyker",
 	veteran = "automatic_curio_class_veteran",

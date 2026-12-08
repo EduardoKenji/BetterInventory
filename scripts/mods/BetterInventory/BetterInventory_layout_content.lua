@@ -1577,7 +1577,9 @@ local function localized_item_name(item, fallback)
 	return fallback
 end
 
-local function append_weapon_mark(content, item)
+-- preserve_only: a user-typed name keeps its trailing Mark through truncation
+-- but never gains one it doesn't have.
+local function append_weapon_mark(content, item, preserve_only)
 	local display_name = content and content.display_name
 	local mark_ok, mark_name = pcall(Items.weapon_lore_mark_name, item)
 
@@ -1592,6 +1594,8 @@ local function append_weapon_mark(content, item)
 
 	if #display_name > #suffix and string.sub(display_name, -#suffix) == suffix then
 		base_name = string.sub(display_name, 1, #display_name - #suffix)
+	elseif preserve_only then
+		return false
 	else
 		content.display_name = display_name .. suffix
 	end
@@ -1709,7 +1713,7 @@ local function format_item_name(mod, widget, element, append_mark_to_name, force
 		content.sub_display_name = ""
 
 		if preserve_custom_mark then
-			append_weapon_mark(content, item)
+			append_weapon_mark(content, item, true)
 		end
 
 		return
@@ -1992,7 +1996,8 @@ local function synchronize_rarity_tag_color(widget, element)
 	local item = item_from_element(element or content and content.element)
 	local rarity_color
 
-	if item then
+	-- Darktide 1.14.0 made rarity 0 (and nil, its fallback) fully transparent.
+	if item and (tonumber(item.rarity) or 0) > 0 then
 		local ok, resolved_color = pcall(Items.rarity_color, item)
 		rarity_color = ok and resolved_color or nil
 	end

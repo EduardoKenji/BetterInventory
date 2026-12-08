@@ -791,6 +791,7 @@ function OptionDependencies.create(context)
 				"automatic_curio_class_adamant",
 				"automatic_curio_class_broker",
 				"automatic_curio_class_cryptic",
+				"automatic_curio_class_dauntless",
 			},
 			rule = function(s) return s.automatic_curio_classes_enabled, s.automatic_curio_classes_reason end,
 		},

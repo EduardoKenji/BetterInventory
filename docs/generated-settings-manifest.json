@@ -1,9 +1,9 @@
 {
-  "localization_keys_count": 1187,
-  "localization_keys_sha256": "d6bba48ef7de521c4d3970c28042787fcc10344b54489432243ef92e00c790cf",
-  "metadata_count": 481,
-  "metadata_sha256": "45e622a3a782caa3bacf2e2728f320ef498e6c4695ab2643e3ca118aeb4111c9",
+  "localization_keys_count": 1188,
+  "localization_keys_sha256": "5ede322d53ecebdd50c3678f8504c77be4e2b9fcd6e1ffb0646e71741eaf3cee",
+  "metadata_count": 482,
+  "metadata_sha256": "bf00d3de8fd74899038df1101420f6659ece8480a326a24816e54cfac283e28d",
   "schema_version": 1,
-  "setting_ids_sha256": "8d37e8ef896a98df62b442eadbceedec635e47c03ba7110fc6a8a22447e85701",
-  "settings_count": 481
+  "setting_ids_sha256": "50f56d75752ce69b73ae635ebab5cf0e3584649f217203de23419ebe2201958e",
+  "settings_count": 482
 }
