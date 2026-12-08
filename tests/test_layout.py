@@ -5438,6 +5438,28 @@ def main() -> None:
     mod.settings.custom_item_override_weapon_information_name_color = False
     layout.apply_weapon_information_customization(mod, weapon_stats, custom_weapon_element.item)
     assert tuple(weapon_title_widget.style.weapon_display_name.text_color[index] for index in range(1, 5)) == (255, 17, 18, 19)
+
+    # Clearing a Name It "sub" name restores the native subtitle on refresh
+    # when the Mark is not appended to the name (that path returned early).
+    previous_append_mark = mod.settings.append_mark_to_name
+    mod.settings.append_mark_to_name = False
+    sub_name_record = lua.table_from({"name": "Tide", "name_target": "sub"})
+    lua.globals().sub_name_record = sub_name_record
+    layout.set_item_customization_provider(
+        lua.eval("{get = function(_, gear_id) return gear_id == 'sub-name-weapon' and sub_name_record or nil end}")
+    )
+    sub_name_element = lua.eval("table.clone")(narrow_weapon_element)
+    sub_name_element.item.gear_id = "sub-name-weapon"
+    sub_name_blueprint = lua.eval("table.clone")(globals_.raw_test_blueprint)
+    layout.configure_item_blueprint(mod, sub_name_blueprint, 640)
+    sub_name_widget = lua.table_from({"content": lua.table_from({}), "style": lua.table_from({})})
+    sub_name_blueprint.init(None, sub_name_widget, sub_name_element, None, None, lua.table_from({}), None, sub_name_blueprint)
+    assert sub_name_widget.content.sub_display_name == "Tide"
+    sub_name_record.name = None
+    sub_name_record.name_target = None
+    assert layout.refresh_item_customization(mod, sub_name_widget, sub_name_element)
+    assert sub_name_widget.content.sub_display_name == "Catachan • Mk VI", sub_name_widget.content.sub_display_name
+    mod.settings.append_mark_to_name = previous_append_mark
     layout.set_item_customization_provider(None)
 
     mod.settings.show_curio_item_level = False

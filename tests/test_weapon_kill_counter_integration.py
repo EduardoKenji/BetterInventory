@@ -527,16 +527,19 @@ def main() -> None:
     assert integration.resolve_kills(mod, weapon_content) is None
     assert integration.compact_card_height_padding(mod, lua.table_from({}), 3) == 0
     wkc.settings.wkc_card_kills = True
-    lua.globals()["wkc_test_mod"] = None
+    # A disabled WKC (DMF toggle) reports no kills; BI must not show its own zero.
+    lua.execute("wkc_test_mod.is_enabled = function() return false end")
     assert integration.resolve_kills(mod, weapon_content) is None
+    assert integration.resolve_kills(mod, unused_weapon_content) is None
     assert visibility(pass_template, text_pass, weapon_content) is False
+    assert visibility(pass_template, text_pass, unused_weapon_content) is False
 
     late_template = lua.table_from([])
     assert integration.configure_passes(
         mod, late_template, 210, 12, lua.table_from({}), 3
     ) is True
     assert len(late_template) == 3
-    lua.globals()["wkc_test_mod"] = wkc
+    wkc.is_enabled = None
     assert visibility(late_template, late_template[3], weapon_content) is True
 
     config = lua.table_from({"native_single_column": True, "character_overview": True})
@@ -673,7 +676,8 @@ def main() -> None:
             end
         end
         for _ = 1, 60 do brunt_frame(zero_widget) end
-        assert(kill_reads == 120, "zero card resolved " .. kill_reads)
+        -- Offer kills are cached per item: one lookup for 60 frames of both passes.
+        assert(kill_reads == 1, "zero card resolved " .. kill_reads)
         assert(material_reads == 1, "zero card material " .. material_reads)
         assert(zero_widget.content.wkc_kills == "0" and zero_widget.content.wkc_kills_icon == "test/wkc/icon_b")
         kill_reads = 0
@@ -686,8 +690,52 @@ def main() -> None:
         for _, pass in ipairs(zero_widget.passes) do assert(not pass.visibility_function(zero_widget.content, zero_widget.style[pass.style_id])) end
         test_mod.settings.weapon_kill_counter_show_zero_kills_in_stores = true
         for _, pass in ipairs(zero_widget.passes) do assert(pass.visibility_function(zero_widget.content, zero_widget.style[pass.style_id])) end
+        -- A different item on the widget invalidates the cached zero.
+        zero_widget.content.item = {template_name = "combat_axe", item_type = "WEAPON"}
+        for _, pass in ipairs(zero_widget.passes) do assert(not pass.visibility_function(zero_widget.content, zero_widget.style[pass.style_id])) end
         wkc_test_mod._overlay_kills_for_item = original_kills
     """)
+
+    # Perf: the logic pass runs on every card every frame. Curio cards and users
+    # without WKC must do no lookups at all; WKC registering after configure
+    # still lights up weapons, and the WKC mod reference is resolved once.
+    lua.execute(
+        """
+        local source, path = ...
+        local registered = nil
+        local lookups, setting_reads = 0, 0
+        function get_mod(name)
+            lookups = lookups + 1
+            return name == "wkc" and registered or nil
+        end
+        local fresh = assert((loadstring or load)(source, path))()
+        local counting_mod = {get = function(self, id) setting_reads = setting_reads + 1 return test_mod.settings[id] end}
+        local template = {}
+        assert(fresh.configure_passes(counting_mod, template, 210, 12, {}, 3))
+        local logic = template[1]
+        assert(logic.pass_type == "logic")
+        local weapon = {better_inventory_is_weapon = true, item = {template_name = "combat_axe"}}
+        local curio = {better_inventory_is_weapon = false, item = {template_name = "combat_axe"}}
+        lookups, setting_reads = 0, 0
+        for _ = 1, 30 do logic.value(nil, nil, nil, curio) end
+        assert(lookups == 0 and setting_reads == 0, "curio frames did lookups " .. lookups .. "/" .. setting_reads)
+        assert(curio.wkc_kills == "" and curio.better_inventory_wkc_text_visible == false)
+        for _ = 1, 30 do logic.value(nil, nil, nil, weapon) end
+        assert(setting_reads == 0, "absent WKC read settings " .. setting_reads)
+        assert(weapon.wkc_kills == "" and weapon.better_inventory_wkc_text_visible == false)
+        registered = wkc_test_mod
+        wkc_test_mod._stats.weapons.combat_axe.kills = 77
+        lookups = 0
+        for _ = 1, 30 do logic.value(nil, nil, nil, weapon) end
+        assert(lookups == 1, "WKC reference resolved " .. lookups .. " times")
+        assert(weapon.wkc_kills == "77" and weapon.better_inventory_wkc_text_visible == true)
+        assert(template[2].visibility_function(weapon) and template[3].visibility_function(weapon))
+        for _ = 1, 30 do logic.value(nil, nil, nil, curio) end
+        assert(curio.better_inventory_wkc_text_visible == false and curio.better_inventory_wkc_icon_visible == false)
+        """,
+        MODULE_PATH.read_text(encoding="utf-8"),
+        "@" + str(MODULE_PATH),
+    )
     print("BetterInventory Weapon Kill Counter integration tests passed.")
 
 

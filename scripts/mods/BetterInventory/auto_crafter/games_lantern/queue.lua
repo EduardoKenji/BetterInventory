@@ -117,7 +117,6 @@ function Queue.new(dependencies)
 		_current_index = 0,
 		_planner_index = 0,
 		_last_error = nil,
-		_last_event = nil,
 		_stop_requested = false,
 		_transition_count = 0,
 		_presentation_cache = nil,
@@ -289,6 +288,8 @@ function Queue.new(dependencies)
 
 				return true
 			elseif prepared ~= true then
+				-- Brunt moved off the job mid-preflight: re-select it, bounded by the selection timeout.
+				if prepare_reason == "waiting for native weapon selection" then self._selected_job_id = nil end
 				return false
 			end
 		end
@@ -337,7 +338,6 @@ function Queue.new(dependencies)
 		self._current_index = 1
 		self._planner_index = 1
 		self._last_error = nil
-		self._last_event = nil
 		self._stop_requested = false
 		self._selection_elapsed = 0
 		self._last_selection_error = nil
@@ -368,6 +368,9 @@ function Queue.new(dependencies)
 		self._last_error = nil
 		self._selection_elapsed = 0
 		self._frame_dt = 0
+		-- Brunt's selection may have moved since a stop/fail/block: re-select and re-stage the job.
+		self._selected_job_id = nil
+		self._configured_job_id = nil
 		self._state = "starting"
 		begin_current()
 
@@ -400,8 +403,6 @@ function Queue.new(dependencies)
 	end
 
 	function self:on_event(kind, payload)
-		self._last_event = { kind = kind, payload = copy(payload or {}) }
-
 		if kind == "context_exit" then
 			if unresolved_state(self._state) then
 				self._stop_requested = true
@@ -518,7 +519,6 @@ function Queue.new(dependencies)
 		self._current_index = 0
 		self._planner_index = 0
 		self._last_error = nil
-		self._last_event = nil
 		self._queue_id = nil
 		self._completed_results = {}
 		self._last_terminal_sequence = 0
@@ -673,7 +673,6 @@ function Queue.new(dependencies)
 			job_count = #jobs,
 			jobs = jobs,
 			last_error = self._last_error,
-			last_event = copy(self._last_event),
 			completed_results = copy(self._completed_results),
 			last_terminal_sequence = self._last_terminal_sequence,
 			stop_requested = self._stop_requested,

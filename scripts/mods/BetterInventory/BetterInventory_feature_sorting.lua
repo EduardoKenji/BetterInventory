@@ -48,7 +48,8 @@ Sorting.custom_name = function(mod, item)
 
 	local record = provider.get(mod, gear_id)
 
-	return type(record) == "table" and record.name or nil
+	-- Name It "sub" names are subtitles; the card title (and so the sort) stays the native name.
+	return type(record) == "table" and record.name_target ~= "sub" and record.name or nil
 end
 
 Sorting.set_invalidation = function(callback)

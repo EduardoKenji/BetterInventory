@@ -626,6 +626,9 @@ local function cache_profiles(mod, profiles)
 
 	sort_profile_summaries(summaries)
 	reconcile_character_slots(mod, summaries, true)
+	-- Any fresh roster (discovery or a buyer scan) satisfies pending discovery.
+	profile_state.profile_discovery_pending = false
+	profile_state.profile_discovery_refresh_elapsed = 0
 
 	if not same_profile_summaries(known_profiles(mod), summaries) then
 		profile_state.known_profiles = summaries

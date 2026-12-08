@@ -727,14 +727,26 @@ end)
 
 Features.install_sort_option_visibility(mod, ViewElementGrid, resolve_grid_scope)
 
+local sort_options_adoption_warned = false
+
+-- DMF does not catch mod:hook errors, so a BI panel failure here would crash opening the view.
+local function warn_sort_options_adoption(ok, adoption_error)
+	if not ok and not sort_options_adoption_warned then
+		sort_options_adoption_warned = true
+		mod:warning("Sort options panel setup skipped after an error: %s", tostring(adoption_error))
+	end
+end
+
 if ensure_class_method(InventoryWeaponsView, "_setup_sort_options") then
 	mod:hook(InventoryWeaponsView, "_setup_sort_options", function(func, view, ...)
 		local selected_option = view._selected_sort_option or view._sort_options and view._sort_options[view._selected_sort_option_index or 1]
 		local selected_display_name = selected_option and selected_option.display_name
 		local result = func(view, ...)
 
-		Features.preserve_item_sorting_native_options(view, selected_display_name)
-		RuntimeLifecycle.adopt_inventory(view, true)
+		warn_sort_options_adoption(pcall(function()
+			Features.preserve_item_sorting_native_options(view, selected_display_name)
+			RuntimeLifecycle.adopt_inventory(view, true)
+		end))
 
 		return result
 	end)
@@ -746,9 +758,11 @@ if ensure_class_method(CreditsVendorView, "_setup_sort_options") then
 		local selected_display_name = selected_option and selected_option.display_name
 		local result = func(view, ...)
 
-		Features.preserve_item_sorting_native_options(view, selected_display_name)
-		local family = is_armoury_requisition_view(view) and "armoury" or is_global_store_view(view) and "global_store"
-		RuntimeLifecycle.adopt_armoury(view, family, true)
+		warn_sort_options_adoption(pcall(function()
+			Features.preserve_item_sorting_native_options(view, selected_display_name)
+			local family = is_armoury_requisition_view(view) and "armoury" or is_global_store_view(view) and "global_store"
+			RuntimeLifecycle.adopt_armoury(view, family, true)
+		end))
 
 		return result
 	end)

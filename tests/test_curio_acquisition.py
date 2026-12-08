@@ -1798,6 +1798,10 @@ def main() -> None:
     globals_.pending_profile_promise = None
     generation_before_pending = module.read_request_generation()
     module.enter_operative_selection(globals_.test_mod)
+    # The scheduled pass owns the first roster fetch; this rotation is already
+    # consumed, so the pass finishes and standalone discovery runs next tick.
+    module.update(globals_.test_mod, 1, False)
+    assert globals_.pending_profile_promise is None
     module.update(globals_.test_mod, 1, False)
     assert globals_.pending_profile_promise is not None
     assert module.active_read_request_count() == 1
@@ -2024,6 +2028,89 @@ def main() -> None:
     globals_.storefront_hook = None
     globals_.wallet_hook = None
     module.cancel()
+
+    # Darktide's Promise.cancel drops every callback without settling. Leaving
+    # while the second candidate's revalidation GET is pending must still report
+    # the first, already-paid purchase, exactly once.
+    globals_.settings.automatic_curio_once_per_store_rotation = False
+    lua.execute(
+        """
+        storefront_hook = function() return two_offer_storefront end
+        real_psyker_store = Managers.backend.interfaces.store.psyker_store
+        psyker_store_calls = 0
+        Managers.backend.interfaces.store.psyker_store = function(self, time, character_id)
+            psyker_store_calls = psyker_store_calls + 1
+            if psyker_store_calls == 3 then
+                local promise = TestPromise.pending()
+                promise.cancel = function(self)
+                    self._cancelled = true
+                    self._success_callbacks = {}
+                    self._failure_callbacks = {}
+                end
+                stuck_revalidation = promise
+                return promise
+            end
+            return real_psyker_store(self, time, character_id)
+        end
+        notification_count = 0
+        real_event_trigger = Managers.event.trigger
+        Managers.event.trigger = function(self, event_name, payload, secondary_payload)
+            if event_name == "event_add_notification_message" then
+                notification_count = notification_count + 1
+            end
+            return real_event_trigger(self, event_name, payload, secondary_payload)
+        end
+        """
+    )
+    globals_.captured_notification = None
+    globals_.wallet_cache_invalidated = None
+    purchases_before_stuck_read = globals_.purchase_count
+    module.begin_morningstar_pass(globals_.test_mod)
+    module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_stuck_read + 1
+    assert globals_.stuck_revalidation is not None
+    assert globals_.notification_count == 0
+    module.cancel()
+    assert globals_.stuck_revalidation._cancelled is True
+    assert globals_.notification_count == 1
+    assert globals_.captured_notification.line_1 == "automatic_curio_purchased_title"
+    assert globals_.wallet_cache_invalidated is True
+    module.cancel()
+    assert globals_.notification_count == 1
+    lua.execute(
+        """
+        Managers.backend.interfaces.store.psyker_store = real_psyker_store
+        Managers.event.trigger = real_event_trigger
+        storefront_hook = nil
+        """
+    )
+
+    # A hub entry with a scheduled pass fetches the account roster once: the
+    # scan caches it, so entry discovery must not duplicate fetch_all_profiles.
+    lua.execute(
+        """
+        storefront_hook = function() return {data = {personal = {}}} end
+        real_fetch_all_profiles = Managers.data_service.profiles.fetch_all_profiles
+        profile_fetch_count = 0
+        Managers.data_service.profiles.fetch_all_profiles = function(...)
+            profile_fetch_count = profile_fetch_count + 1
+            return real_fetch_all_profiles(...)
+        end
+        """
+    )
+    store_fetches_before_entry = globals_.fetched_store_count
+    module.begin_morningstar_pass(globals_.test_mod)
+    for _ in range(10):
+        module.update(globals_.test_mod, 1, False)
+    assert globals_.fetched_store_count == store_fetches_before_entry + 1
+    assert globals_.profile_fetch_count == 1, globals_.profile_fetch_count
+    module.cancel()
+    lua.execute(
+        """
+        Managers.data_service.profiles.fetch_all_profiles = real_fetch_all_profiles
+        storefront_hook = nil
+        """
+    )
 
     # Disabled, settled buyer becomes fully dormant. Enabling remains enough
     # to wake it without relying on a prior lifecycle callback.

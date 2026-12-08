@@ -116,7 +116,8 @@ def main():
     lua.execute(r'''
         Guard.configure({mod=mod,additional_busy=function() return Worker.busy() end})
         setup(Worker,Guard)
-        function tick(dt) Worker.update(mod,dt or 30,false) end
+        -- 600 s (the back-off cap) makes every default tick a real poll.
+        function tick(dt) Worker.update(mod,dt or 600,false) end
         -- Default enabled; FIFO receipt order, independent of lexicographic IDs.
         Worker.enqueue(mod,account,"char-a",{{uuid="z"},{uuid="z"}})
         Worker.enqueue(mod,account,"char-b",{{uuid="a"}})
@@ -199,6 +200,16 @@ def main():
         settings.enable_automatic_curio_acquisition=false; tick(); assert(#writes==7)
         settings.enable_automatic_curio_acquisition=true; setup(Worker,{})
         tick(); assert(#writes==7 and not lease)
+        -- A head short of materials backs off (30 s doubling to 600 s) instead
+        -- of re-downloading all account gear every 30 s for the whole session.
+        setup(Worker,Guard); Worker.cancel(); context="hub:backoff"; balance=0
+        settings._automatic_curio_consecration_queue[account].z.attempted_rarity=nil
+        local reads_before=reads
+        for _=1,3600 do tick(1) end
+        assert(reads-reads_before<=10, "stuck consecration polled "..(reads-reads_before).." times")
+        assert(#writes==7)
+        -- A new context polls promptly again.
+        balance=100; context="hub:after-backoff"; tick(2); assert(#writes==8)
     ''')
     print("Curio FIFO, default option, authoritative rarity, materials, cancellation, restart/reload and account fences passed.")
 

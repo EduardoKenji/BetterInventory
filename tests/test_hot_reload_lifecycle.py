@@ -404,6 +404,46 @@ def main() -> None:
         ''',
     )
 
+    # DMF does not catch mod:hook errors: a failure while BI adopts the rebuilt
+    # sort options must warn once and still return the native result.
+    start = runtime.index("Features.install_sort_option_visibility(mod, ViewElementGrid, resolve_grid_scope)")
+    stop = runtime.index('if ensure_class_method(InventoryWeaponsView, "update") then')
+    sort_hooks = lua.execute(
+        r'''
+        local source = ...
+        local hooks, warnings = {}, {}
+        local env = setmetatable({
+            mod = {
+                hook = function(_, class, method, handler) hooks[class.name .. "." .. method] = handler end,
+                warning = function(_, message, detail) warnings[#warnings + 1] = string.format(message, detail) end,
+            },
+            ensure_class_method = function() return true end,
+            InventoryWeaponsView = {name = "InventoryWeaponsView"},
+            CreditsVendorView = {name = "CreditsVendorView"},
+            is_armoury_requisition_view = function() return true end,
+            is_global_store_view = function() return false end,
+            Features = {
+                install_sort_option_visibility = function() end,
+                preserve_item_sorting_native_options = function() end,
+            },
+            RuntimeLifecycle = {
+                adopt_inventory = function() error("panel build failed") end,
+                adopt_armoury = function() error("panel build failed") end,
+            },
+        }, {__index = _G})
+        local chunk = (loadstring or load)(source, "=sort_hooks", "t", env)
+        if setfenv then setfenv(chunk, env) end
+        chunk()
+        local native = function() return "native" end
+        assert(hooks["InventoryWeaponsView._setup_sort_options"](native, {}) == "native")
+        assert(hooks["CreditsVendorView._setup_sort_options"](native, {}) == "native")
+        assert(#warnings == 1 and warnings[1]:find("panel build failed", 1, true), "warned " .. #warnings)
+        return true
+        ''',
+        runtime[start:stop],
+    )
+    assert sort_hooks is True
+
     print("BetterInventory hot-reload lifecycle checks passed.")
 
 

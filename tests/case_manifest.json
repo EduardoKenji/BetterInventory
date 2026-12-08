@@ -1,6 +1,15 @@
 {
+  "test_auto_crafter_panel_refresh.py": [
+    {"name": "ctrl_v_edge_layout_signature_and_refresh_caches", "risk": "medium", "start_line": 1, "end_line": 164}
+  ],
+  "test_auto_crafter_gear_summary_cache.py": [
+    {"name": "gear_summary_memoization_and_invalidation", "risk": "high", "start_line": 1, "end_line": 153}
+  ],
+  "test_games_lantern_wine_cancel.py": [
+    {"name": "wine_cancel_before_pid_cleans_up", "risk": "medium", "start_line": 1, "end_line": 83}
+  ],
   "test_custom_name_sort.py": [
-    {"name": "name_sorts_follow_custom_names", "risk": "medium", "start_line": 1, "end_line": 112}
+    {"name": "name_sorts_follow_custom_names", "risk": "medium", "start_line": 1, "end_line": 149}
   ],
   "test_sort_option_visibility.py": [
     {"name": "direct_visibility_preserves_native_indices_and_scope", "risk": "high", "start_line": 1, "end_line": 123}
@@ -30,8 +39,8 @@
     {"name": "purchase_source_isolation_and_myfavorites_color_assignment", "risk": "high", "start_line": 1, "end_line": 329}
   ],
   "test_weapon_kill_counter_integration.py": [
-    {"name": "presentation_only_fixture_load_order_deduplication_and_responsive_card_profiles", "risk": "high", "start_line": 17, "end_line": 549},
-    {"name": "single_pass_resolution_and_layout_generation_invalidation", "risk": "high", "start_line": 550, "end_line": 695}
+    {"name": "presentation_only_fixture_load_order_deduplication_and_responsive_card_profiles", "risk": "high", "start_line": 17, "end_line": 552},
+    {"name": "single_pass_resolution_and_layout_generation_invalidation", "risk": "high", "start_line": 553, "end_line": 743}
   ],
   "test_rarity_rating.py": [
     {"name": "two_profiles_split_tiers_mixed_melk_and_live_color_updates", "risk": "high", "start_line": 1, "end_line": 390}
@@ -86,10 +95,10 @@
     {"name": "hub_hotkey_menus_psykanium_brunt_runtime", "risk": "critical", "start_line": 147, "end_line": 172}
   ],
   "test_auto_crafter_facade.py": [
-    {"name": "frame_update_crash_containment", "risk": "critical", "start_line": 16, "end_line": 242}
+    {"name": "frame_update_crash_containment", "risk": "critical", "start_line": 16, "end_line": 257}
     ],
   "test_auto_crafter_hud_policy.py": [
-    {"name": "terminal_dirty_wakeup_bounded_expiry_and_phase_labels", "risk": "critical", "start_line": 1, "end_line": 157}
+    {"name": "terminal_dirty_wakeup_bounded_expiry_and_phase_labels", "risk": "critical", "start_line": 1, "end_line": 165}
     ],
     "test_auto_crafter_custom_fallback.py": [
       {"name": "acquisition_mode_migration_dump_comparison_and_custom_fallback", "risk": "critical", "start_line": 1, "end_line": 125}
@@ -137,7 +146,7 @@
     {"name": "acquisition_mode_and_dump_comparison", "risk": "critical", "start_line": 3168, "end_line": 3245},
     {"name": "psych_ward_staged_queue_idle_reconciliation_budget", "risk": "high", "start_line": 3246, "end_line": 3289},
     {"name": "imported_queue_retires_stale_native_trait_discovery", "risk": "critical", "start_line": 3290, "end_line": 3435},
-    {"name": "auto_crafter_lock_lifecycle_and_read_bounds", "risk": "critical", "start_line": 3436, "end_line": 3581}
+    {"name": "auto_crafter_lock_lifecycle_and_read_bounds", "risk": "critical", "start_line": 3436, "end_line": 3627}
   ],
   "test_games_lantern_import.py": [
     {"name": "strict_url_canonicalization", "risk": "critical", "start_line": 19, "end_line": 48},
@@ -164,7 +173,7 @@
     {"name": "serial_queue_transition_and_completion", "risk": "critical", "start_line": 18, "end_line": 101},
     {"name": "stop_failure_and_boundary_guards", "risk": "critical", "start_line": 102, "end_line": 225},
     {"name": "staged_queue_single-weapon_removal", "risk": "critical", "start_line": 226, "end_line": 318},
-    {"name": "staged_queue_profile_editor", "risk": "critical", "start_line": 319, "end_line": 374}
+    {"name": "staged_queue_profile_editor", "risk": "critical", "start_line": 319, "end_line": 422}
     ],
     "test_games_lantern_custom_stats.py": [
       {"name": "identity_bound_exact_profile_and_malformed_rejection", "risk": "critical", "start_line": 1, "end_line": 74}
@@ -203,7 +212,7 @@
     ],
   "test_account_mutation_guard.py": [
     {"name": "service_level_account_mutation_exclusion", "risk": "critical", "start_line": 1, "end_line": 215},
-    {"name": "native_write_fence_across_runtime_generations", "risk": "critical", "start_line": 216, "end_line": 280}
+    {"name": "native_write_fence_across_runtime_generations", "risk": "critical", "start_line": 216, "end_line": 328}
   ],
   "test_contracts.py": [
     {"name": "guarded_lookup", "risk": "high", "start_line": 22, "end_line": 40},
@@ -213,13 +222,15 @@
     {"name": "purchase_revalidation", "risk": "critical", "start_line": 701, "end_line": 1179},
     {"name": "account_scoped_reports", "risk": "high", "start_line": 1180, "end_line": 1477},
     {"name": "store_rotation_gate", "risk": "critical", "start_line": 1478, "end_line": 1791},
-    {"name": "read_cancellation_and_generation", "risk": "critical", "start_line": 1792, "end_line": 1823},
-    {"name": "account_mutation_deferral", "risk": "critical", "start_line": 1824, "end_line": 1847},
-    {"name": "rotation_boundary_persistence", "risk": "critical", "start_line": 1848, "end_line": 1902},
-    {"name": "rotation_wait_cap", "risk": "critical", "start_line": 1903, "end_line": 1944},
-    {"name": "reentry_inflight_guard", "risk": "critical", "start_line": 1945, "end_line": 1969},
-    {"name": "deferred_pass_resume", "risk": "critical", "start_line": 1970, "end_line": 2027},
-    {"name": "idle_update_gate", "risk": "high", "start_line": 2028, "end_line": 2065}
+    {"name": "read_cancellation_and_generation", "risk": "critical", "start_line": 1792, "end_line": 1827},
+    {"name": "account_mutation_deferral", "risk": "critical", "start_line": 1828, "end_line": 1851},
+    {"name": "rotation_boundary_persistence", "risk": "critical", "start_line": 1852, "end_line": 1906},
+    {"name": "rotation_wait_cap", "risk": "critical", "start_line": 1907, "end_line": 1948},
+    {"name": "reentry_inflight_guard", "risk": "critical", "start_line": 1949, "end_line": 1973},
+    {"name": "deferred_pass_resume", "risk": "critical", "start_line": 1974, "end_line": 2031},
+    {"name": "cancelled_pass_reports_confirmed_spends", "risk": "high", "start_line": 2032, "end_line": 2087},
+    {"name": "entry_roster_discovery_not_duplicated", "risk": "medium", "start_line": 2088, "end_line": 2114},
+    {"name": "idle_update_gate", "risk": "high", "start_line": 2115, "end_line": 2152}
   ],
   "test_curio_domains.py": [
     {"name": "context_snapshot", "risk": "high", "start_line": 20, "end_line": 33},
@@ -256,7 +267,7 @@
     {"name": "sorting_and_navigation", "risk": "high", "start_line": 408, "end_line": 1664},
     {"name": "optional_integration_fallbacks", "risk": "high", "start_line": 1665, "end_line": 2207},
     {"name": "panel_lifecycle", "risk": "high", "start_line": 2208, "end_line": 3589},
-    {"name": "discard_operation_ownership", "risk": "critical", "start_line": 3590, "end_line": 4138}
+    {"name": "discard_operation_ownership", "risk": "critical", "start_line": 3590, "end_line": 4161}
   ],
   "test_item_customization.py": [
     {"name": "dirty_save_outcomes", "risk": "high", "start_line": 225, "end_line": 451},
@@ -276,10 +287,10 @@
     {"name": "card_geometry", "risk": "high", "start_line": 617, "end_line": 1542},
     {"name": "weapon_modifier_data_only_resolution", "risk": "critical", "start_line": 1543, "end_line": 2016},
     {"name": "content_and_resource_ownership", "risk": "high", "start_line": 2017, "end_line": 3244},
-    {"name": "integration_boundaries", "risk": "medium", "start_line": 3245, "end_line": 5686},
-    {"name": "overview_rarity_modes_geometry_and_item_rebind", "risk": "high", "start_line": 5687, "end_line": 5963},
-    {"name": "blessing_wrap_height_and_cruncher_rebind", "risk": "high", "start_line": 5964, "end_line": 6015},
-    {"name": "native_global_store_card_geometry", "risk": "critical", "start_line": 6016, "end_line": 6101}
+    {"name": "integration_boundaries", "risk": "medium", "start_line": 3245, "end_line": 5708},
+    {"name": "overview_rarity_modes_geometry_and_item_rebind", "risk": "high", "start_line": 5709, "end_line": 5985},
+    {"name": "blessing_wrap_height_and_cruncher_rebind", "risk": "high", "start_line": 5986, "end_line": 6037},
+    {"name": "native_global_store_card_geometry", "risk": "critical", "start_line": 6038, "end_line": 6123}
   ],
   "test_operation_arbiter.py": [
     {"name": "manual_automatic_exclusion", "risk": "critical", "start_line": 20, "end_line": 34},
@@ -330,10 +341,10 @@
     {"name": "recursive_paths_no_basename_aliasing_or_silent_omissions", "risk": "critical", "start_line": 1, "end_line": 41}
   ],
   "test_hot_reload_lifecycle.py": [
-    {"name": "generation_owned_reload_teardown_and_re_adoption", "risk": "critical", "start_line": 1, "end_line": 411}
+    {"name": "generation_owned_reload_teardown_and_re_adoption", "risk": "critical", "start_line": 1, "end_line": 451}
   ],
   "test_curio_consecration.py": [
-    {"name": "persistent_fifo_consecration_and_native_write_boundaries", "risk": "critical", "start_line": 1, "end_line": 207}
+    {"name": "persistent_fifo_consecration_and_native_write_boundaries", "risk": "critical", "start_line": 1, "end_line": 218}
   ],
   "test_option_dependencies.py": [
     {"name": "auto_crafter_rows_bind_and_grey", "risk": "high", "start_line": 1, "end_line": 99},

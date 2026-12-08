@@ -373,8 +373,16 @@ local function compatible_promise(value)
 end
 
 local function reset_read_requests(reopen)
+	local purchase_pass = state.purchase_pass
+
 	if state.read_promise_container and type(state.read_promise_container.destroy) == "function" then
 		pcall(state.read_promise_container.destroy, state.read_promise_container)
+	end
+
+	-- A cancelled read never settles, so a purchase pass waiting on one must
+	-- report its confirmed spends now.
+	if purchase_pass then
+		purchase_pass.flush()
 	end
 
 	state.read_request_generation = state.read_request_generation + 1
@@ -977,6 +985,52 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 	local report_context = state.active_context
 	local boundary_committed = false
 	local chain = Promise.resolved()
+	local pass = {}
+	local reported = false
+	local posts_inflight = 0
+
+	-- Every pass reports its confirmed spends exactly once.
+	local function claim_report()
+		if state.purchase_pass == pass then
+			state.purchase_pass = nil
+		end
+
+		if reported then
+			return false
+		end
+
+		reported = true
+
+		return true
+	end
+
+	local function report_cancelled_pass(partial_failure, error_value)
+		if not claim_report() then
+			return
+		end
+
+		if #purchased > 0 then
+			refresh_after_purchase()
+		end
+
+		report_purchase_outcomes(mod, purchased, insufficient, partial_failure, report_context, report_account_key)
+
+		if error_value ~= nil then
+			log_info(mod, string.format("Reported %d purchase(s) and %d insufficient-funds match(es) after a cancelled pass encountered an error: %s", #purchased, #insufficient, error_text(error_value)))
+		elseif #purchased > 0 or #insufficient > 0 then
+			log_diagnostic(mod, string.format("Reported %d purchase(s) and %d insufficient-funds match(es) after the pass was cancelled.", #purchased, #insufficient))
+		end
+	end
+
+	-- Called when the read container is torn down. A pass waiting on a purchase
+	-- POST (never cancelled) still settles and reports itself.
+	function pass.flush()
+		if posts_inflight == 0 then
+			report_cancelled_pass(false)
+		end
+	end
+
+	state.purchase_pass = pass
 
 	local function commit_before_purchase()
 		if boundary_committed then
@@ -996,10 +1050,12 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 
 		state.pass_dispatched = true
 		state.purchase_requests_inflight = state.purchase_requests_inflight + 1
+		posts_inflight = posts_inflight + 1
 	end
 
 	local function purchase_settled()
 		state.purchase_requests_inflight = math.max(0, state.purchase_requests_inflight - 1)
+		posts_inflight = math.max(0, posts_inflight - 1)
 	end
 
 	for index = 1, #candidates do
@@ -1045,15 +1101,7 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 			-- feature, changes a filter, or leaves the hub while that request is in
 			-- flight, still acknowledge every confirmed spend. The invalid token keeps
 			-- the remaining queue inert and must not mutate the newer session state.
-			if #purchased > 0 then
-				refresh_after_purchase()
-			end
-
-			report_purchase_outcomes(mod, purchased, insufficient, false, report_context, report_account_key)
-
-			if #purchased > 0 or #insufficient > 0 then
-				log_diagnostic(mod, string.format("Reported %d purchase(s) and %d insufficient-funds match(es) after the pass was cancelled.", #purchased, #insufficient))
-			end
+			report_cancelled_pass(false)
 
 			return
 		end
@@ -1067,13 +1115,17 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 
 		finish_pass()
 
+		if not claim_report() then
+			return
+		end
+
 		if #purchased > 0 then
 			refresh_after_purchase()
 		end
 
-		local reported = report_purchase_outcomes(mod, purchased, insufficient, false, report_context, report_account_key)
+		local any_reported = report_purchase_outcomes(mod, purchased, insufficient, false, report_context, report_account_key)
 
-		if reported then
+		if any_reported then
 			log_info(mod, string.format("Purchase pass completed with %d purchase(s) and %d insufficient-funds match(es).", #purchased, #insufficient))
 		else
 			notify_no_eligible(mod)
@@ -1081,17 +1133,17 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 		end
 	end):catch(function(error_value)
 		if not context_is_current(mod, token) then
-			if #purchased > 0 then
-				refresh_after_purchase()
-			end
-
-			report_purchase_outcomes(mod, purchased, insufficient, true, report_context, report_account_key)
-			log_info(mod, string.format("Reported %d purchase(s) and %d insufficient-funds match(es) after a cancelled pass encountered an error: %s", #purchased, #insufficient, error_text(error_value)))
+			report_cancelled_pass(true, error_value)
 
 			return
 		end
 
 		finish_pass()
+
+		if not claim_report() then
+			return
+		end
+
 		if #purchased > 0 then
 			refresh_after_purchase()
 		end
@@ -1437,7 +1489,11 @@ CurioAcquisition.update = function(mod, dt, automatic_discard_busy)
 	update_read_request_metrics(update_dt)
 	ensure_rotation_history(mod)
 	deliver_pending_report(mod)
-	CurioProfiles.update(mod, update_dt)
+
+	-- A scheduled or running pass fetches the roster itself (scan -> cache_profiles).
+	if not (state.scheduled or state.started) then
+		CurioProfiles.update(mod, update_dt)
+	end
 
 	if not enabled(mod) then
 		if state.active_context or state.scheduled or state.started then

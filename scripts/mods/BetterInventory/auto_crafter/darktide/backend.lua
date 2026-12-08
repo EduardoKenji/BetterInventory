@@ -1177,6 +1177,16 @@ local function summarize_traits(source)
 	return result
 end
 
+local function favorite_state(gear_id)
+	if type(Items) == "table" and type(Items.is_item_id_favorited) == "function" then
+		local ok, value = pcall(Items.is_item_id_favorited, gear_id)
+
+		return ok, ok and value == true or false
+	end
+
+	return false, false
+end
+
 local function summarize_item(gear, gear_id)
 	local item = item_instance(gear, gear_id)
 
@@ -1209,20 +1219,12 @@ local function summarize_item(gear, gear_id)
 
 	local potential_stat_values = summarize_potential_base_stats(item, rolled_stats)
 	local expertise_level
-	local favorite_known = false
-	local favorited = false
+	local favorite_known, favorited = favorite_state(gear_id)
 
 	if type(Items) == "table" and type(Items.expertise_level) == "function" then
 		local ok, value = pcall(Items.expertise_level, item, true)
 
 		expertise_level = ok and tonumber(value) or nil
-	end
-
-	if type(Items) == "table" and type(Items.is_item_id_favorited) == "function" then
-		local ok, value = pcall(Items.is_item_id_favorited, gear_id)
-
-		favorite_known = ok
-		favorited = ok and value == true or false
 	end
 
 	local display_name
@@ -1260,7 +1262,56 @@ local function summarize_item(gear, gear_id)
 	}
 end
 
-local function summarize_gear(gear, character_id)
+-- Injective encoding of a raw gear entry. summarize_item reads nothing else except
+-- the master item cache version and static game code (favorites are re-read).
+local function append_fingerprint(parts, value, depth)
+	local value_type = type(value)
+
+	if value_type == "string" then
+		parts[#parts + 1] = "s" .. #value .. ":" .. value
+	elseif value_type == "number" then
+		parts[#parts + 1] = string.format("n%.17g;", value)
+	elseif value_type == "boolean" then
+		parts[#parts + 1] = value and "T" or "F"
+	elseif value_type == "table" and depth < 8 then
+		local metatable = getmetatable(value)
+
+		-- A proxy may hide content from pairs(); never cache what cannot be seen.
+		if metatable ~= nil and (type(metatable) ~= "table" or rawget(metatable, "__index") ~= nil or rawget(metatable, "__pairs") ~= nil) then
+			return false
+		end
+
+		parts[#parts + 1] = "{"
+		for key, child in pairs(value) do
+			if not append_fingerprint(parts, key, depth + 1) or not append_fingerprint(parts, child, depth + 1) then
+				return false
+			end
+		end
+		parts[#parts + 1] = "}"
+	else
+		return false
+	end
+
+	return true
+end
+
+local function gear_fingerprint(raw_gear)
+	local version_ok, version = false, nil
+
+	if type(MasterItems) == "table" and type(MasterItems.get_cached_version) == "function" then
+		version_ok, version = pcall(MasterItems.get_cached_version)
+	end
+
+	local parts = {}
+
+	if not version_ok or version == nil or not append_fingerprint(parts, version, 0) or not append_fingerprint(parts, raw_gear, 0) then
+		return nil
+	end
+
+	return table.concat(parts)
+end
+
+local function summarize_gear(gear, character_id, cache)
 	local protection = discard_protection_snapshot()
 	local summary = {
 		available = gear ~= nil,
@@ -1276,6 +1327,9 @@ local function summarize_gear(gear, character_id)
 	end
 
 	local added = 0
+	-- Rebuilt every call, so entries for gear that is gone are dropped.
+	local next_cache = { character_id = character_id }
+	cache = cache and cache.character_id == character_id and cache or {}
 
 	for gear_id, raw_gear in pairs(gear) do
 		local owner_id = safe_member(raw_gear, "characterId") or safe_member(raw_gear, "character_id")
@@ -1283,7 +1337,22 @@ local function summarize_gear(gear, character_id)
 		local resolved_gear_id = belongs_to_character and (safe_member(raw_gear, "uuid") or safe_member(raw_gear, "gear_id") or gear_id) or nil
 
 		if resolved_gear_id ~= nil then
-			local item = summarize_item(raw_gear, resolved_gear_id)
+			local fingerprint = gear_fingerprint(raw_gear)
+			local cached = fingerprint and cache[resolved_gear_id]
+			local hit = cached and cached.fingerprint == fingerprint
+			local pristine = hit and cached.summary or summarize_item(raw_gear, resolved_gear_id)
+			local item = {}
+
+			-- Workflows mutate summary items (optimistic rarity, favorite); hand out a copy.
+			for key, value in pairs(pristine) do
+				item[key] = value
+			end
+			if hit and item.available == true then
+				item.favorite_known, item.favorited = favorite_state(resolved_gear_id)
+			end
+			if fingerprint then
+				next_cache[resolved_gear_id] = { fingerprint = fingerprint, summary = pristine }
+			end
 			item.equipped = protection ~= nil and protection.equipped[resolved_gear_id] == true
 			item.equipped_known = protection ~= nil
 
@@ -1300,7 +1369,7 @@ local function summarize_gear(gear, character_id)
 	summary.item_count = added
 	summary.items.by_id = summary.items_by_id
 
-	return summary
+	return summary, next_cache
 end
 
 local function raw_gear_item(gear, gear_id)
@@ -1504,6 +1573,7 @@ function Backend.new(dependencies)
 		-- The native gear service owns its authoritative cache. BetterInventory only
 		-- needs this full response while validating/dispatching a workflow mutation.
 		self._raw_gear = {}
+		self._item_summary_cache = nil
 		self._purchase_wallets = {}
 		clear_weapon_mark_index()
 
@@ -1582,7 +1652,7 @@ function Backend.new(dependencies)
 			return self:_read("gear", "fetch_gear")
 		end):next(function (gear)
 			self._raw_gear = gear or {}
-			snapshot.gear = summarize_gear(gear, character_id)
+			snapshot.gear, self._item_summary_cache = summarize_gear(gear, character_id, self._item_summary_cache)
 
 			return snapshot
 		end)
@@ -1607,7 +1677,7 @@ function Backend.new(dependencies)
 
 		return self:_read("gear", "fetch_gear"):next(function (gear)
 			self._raw_gear = gear or {}
-			snapshot.gear = summarize_gear(gear, character_id)
+			snapshot.gear, self._item_summary_cache = summarize_gear(gear, character_id, self._item_summary_cache)
 
 			return snapshot
 		end)
@@ -1629,7 +1699,7 @@ function Backend.new(dependencies)
 			return self:_read("gear", "fetch_gear")
 		end):next(function (gear)
 			self._raw_gear = gear or {}
-			snapshot.gear = summarize_gear(gear, character_id)
+			snapshot.gear, self._item_summary_cache = summarize_gear(gear, character_id, self._item_summary_cache)
 
 			return snapshot
 		end)

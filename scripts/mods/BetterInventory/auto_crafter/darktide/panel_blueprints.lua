@@ -391,12 +391,17 @@ end
 
 local function stat_grid_passes(width, entry)
 	local count = math.min(#(entry and entry.stat_buttons or {}), 5)
+	-- Pass functions run every frame; build their content keys once.
+	local hotspot_ids = {}
+	for index = 1, count do
+		hotspot_ids[index] = "stat_hotspot_" .. tostring(index)
+	end
 	local passes = {
 		{
 			pass_type = "logic",
 			value = function(_, _, _, content)
-				for index = 1, content.stat_count or 0 do
-					local hotspot = content["stat_hotspot_" .. tostring(index)]
+				for index = 1, math.min(content.stat_count or 0, count) do
+					local hotspot = content[hotspot_ids[index]]
 					local stat_button = entry and entry.stat_buttons and entry.stat_buttons[index]
 
 					if hotspot and hotspot.on_pressed and stat_button and entry.stat_pressed_callback then
@@ -420,7 +425,7 @@ local function stat_grid_passes(width, entry)
 	end
 	local function hovered(index)
 		return function(content)
-			local hotspot = content["stat_hotspot_" .. tostring(index)]
+			local hotspot = content[hotspot_ids[index]]
 
 			return (content.stat_count or 0) >= index and hotspot and hotspot.is_hover == true and content.selected_stat_index ~= index
 		end
@@ -433,7 +438,7 @@ local function stat_grid_passes(width, entry)
 		local button_width = (width - STAT_GRID_GAP * (columns - 1)) / columns
 		local x = column * (button_width + STAT_GRID_GAP)
 		local y = row * (STAT_GRID_BUTTON_HEIGHT + STAT_GRID_GAP)
-		local hotspot_id = "stat_hotspot_" .. tostring(index)
+		local hotspot_id = hotspot_ids[index]
 		local label_id = "stat_label_" .. tostring(index)
 
 		passes[#passes + 1] = { content_id = hotspot_id, pass_type = "hotspot", content = { on_hover_sound = UISoundEvents.default_mouse_hover, on_pressed_sound = UISoundEvents.default_click }, style = { size = { button_width, STAT_GRID_BUTTON_HEIGHT }, offset = { x, y, 6 } } }
@@ -449,6 +454,10 @@ local function stat_grid_passes(width, entry)
 end
 
 PanelBlueprints.stat_grid_passes = stat_grid_passes
+local CUSTOM_STAT_HOTSPOT_IDS = {}
+for index = 1, 5 do
+	CUSTOM_STAT_HOTSPOT_IDS[index] = { "custom_stat_decrease_hotspot_" .. index, "custom_stat_increase_hotspot_" .. index }
+end
 local function custom_stat_grid_passes(width)
 	local cell_width = (width - STAT_GRID_GAP) / 2
 	local passes = {
@@ -456,8 +465,8 @@ local function custom_stat_grid_passes(width)
 			pass_type = "logic",
 			value = function(_, _, _, content)
 				for index = 1, 5 do
-					local decrease = content["custom_stat_decrease_hotspot_" .. tostring(index)]
-					local increase = content["custom_stat_increase_hotspot_" .. tostring(index)]
+					local decrease = content[CUSTOM_STAT_HOTSPOT_IDS[index][1]]
+					local increase = content[CUSTOM_STAT_HOTSPOT_IDS[index][2]]
 					local callbacks = content.custom_stat_callbacks or {}
 
 					if decrease and decrease.on_pressed and callbacks[index] then
@@ -516,6 +525,10 @@ local function trait_grid_passes(width, entry)
 	local button_height = entry.trait_button_height or PERK_GRID_BUTTON_HEIGHT
 	local show_icons = entry.trait_icons == true
 	local button_width = (width - TRAIT_GRID_GAP * (columns - 1)) / columns
+	local hotspot_ids = {}
+	for index = 1, count do
+		hotspot_ids[index] = "trait_hotspot_" .. tostring(index)
+	end
 	local passes = {
 		{
 			pass_type = "logic",
@@ -523,8 +536,8 @@ local function trait_grid_passes(width, entry)
 				local left_callbacks = content.trait_left_callbacks or {}
 				local right_callbacks = content.trait_right_callbacks or {}
 
-				for index = 1, content.trait_count or 0 do
-					local hotspot = content["trait_hotspot_" .. tostring(index)]
+				for index = 1, math.min(content.trait_count or 0, count) do
+					local hotspot = content[hotspot_ids[index]]
 
 					if dispatch_trait_press(hotspot, left_callbacks[index], right_callbacks[index]) then
 						break
@@ -539,7 +552,7 @@ local function trait_grid_passes(width, entry)
 		local row = math.floor((index - 1) / columns)
 		local x = column * (button_width + TRAIT_GRID_GAP)
 		local y = row * (button_height + TRAIT_GRID_GAP)
-		local hotspot_id = "trait_hotspot_" .. tostring(index)
+		local hotspot_id = hotspot_ids[index]
 		local label_id = "trait_label_" .. tostring(index)
 		local icon_id = "trait_icon_" .. tostring(index)
 		local function target_one(content)

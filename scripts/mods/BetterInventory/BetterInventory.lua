@@ -609,6 +609,13 @@ if type(ItemCustomization.set_change_listener) == "function" then
 		if type(Features.search_settings_changed) == "function" then
 			Features.search_settings_changed("customization_changed")
 		end
+		-- Search re-sorts only while Text Search is on; a rename must reach Name sorts regardless.
+		-- The request is flushed from each view's post-update hook.
+		if type(Features._registered_sort_views) == "table" and type(Features.request_inventory_resort) == "function" then
+			for view in pairs(Features._registered_sort_views) do
+				Features.request_inventory_resort(view)
+			end
+		end
 	end)
 end
 

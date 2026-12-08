@@ -275,9 +275,7 @@ function Controller.new(dependencies)
 		_catalog_elapsed = 0,
 		_catalog_key = nil,
 		_catalog_promise = nil,
-		_selected_target_key = nil,
 		_selected_native_key = nil,
-		_planner_signature = nil,
 		_frozen_run_settings = nil,
 		_run_elapsed = 0,
 		_run_started_at = nil,
@@ -396,6 +394,15 @@ function Controller.new(dependencies)
 		auto_crafter_perk_2_target = true,
 		auto_crafter_blessing_1_target = true,
 		auto_crafter_blessing_2_target = true,
+	}
+	-- Read only by the HUD/panel or frozen at run start; a probe would clobber a live run's phase and error.
+	local no_probe_setting_ids = {
+		auto_crafter_show_status_hud = true,
+		auto_crafter_show_probe_notifications = true,
+		auto_crafter_show_perk_grid = true,
+		auto_crafter_show_blessing_grid = true,
+		auto_crafter_myfavorites_color = true,
+		auto_crafter_favorite_result = true,
 	}
 
 	local function run_is_active()
@@ -519,9 +526,7 @@ function Controller.new(dependencies)
 		self._catalog_key = nil
 		self._last_purchased = nil
 		self._purchase_confirmation = nil
-		self._selected_target_key = nil
 		self._selected_native_key = nil
-		self._planner_signature = nil
 		self._frozen_run_settings = nil
 	end
 
@@ -786,7 +791,6 @@ function Controller.new(dependencies)
 
 		self._manual_mark_offer_key = offer_key(target_offer)
 		self._manual_mark_master_id = master_id
-		self._selected_target_key = nil
 		self._catalog_key = nil
 		self:_refresh_plan("manual_mark_changed")
 
@@ -808,8 +812,10 @@ function Controller.new(dependencies)
 		local config = planner_config()
 		config.target_offer = (self._run_imported_job or self._imported_job) and config.target_offer or self:_selected_offer_summary()
 		-- Native selection only: a staged job's key would differ from it and re-trigger this refresh every poll.
-		self._selected_native_key = native_selected_key()
-		self._planner_signature = planner_config_signature(config)
+		-- A run keeps its start key, or a mid-run refresh would hide a Brunt selection change from the poll.
+		if not run_is_active() or self._selected_native_key == nil then
+			self._selected_native_key = native_selected_key()
+		end
 		local ok, plan = pcall(self._planner.build, self._snapshot, config)
 
 		if ok and type(plan) == "table" then
@@ -817,7 +823,6 @@ function Controller.new(dependencies)
 
 			if not self._run_imported_job and not self._imported_job and not run_is_active() and next_dump_stat and config.dump_stat ~= next_dump_stat and set_setting("auto_crafter_target_dump_stat", next_dump_stat) then
 				config.dump_stat = next_dump_stat
-				self._planner_signature = planner_config_signature(config)
 				ok, plan = pcall(self._planner.build, self._snapshot, config)
 			end
 		end
@@ -838,7 +843,6 @@ function Controller.new(dependencies)
 			self._plan = plan
 		end
 
-		self._selected_target_key = self._plan.target and offer_key(self._plan.target) or nil
 		report("plan_updated", {
 			reason = reason or "refresh",
 			plan = self._plan,
@@ -2486,9 +2490,7 @@ function Controller.new(dependencies)
 			self._catalog = nil
 			self._catalog_key = nil
 			self._plan = nil
-			self._selected_target_key = nil
 			self._selected_native_key = nil
-			self._planner_signature = nil
 			self._observed_character_id = current_character_id()
 		end
 
@@ -2587,6 +2589,22 @@ function Controller.new(dependencies)
 		release_if_settled()
 	end
 
+	-- Logout cancels every backend promise, so nothing in flight can ever settle; the next Brunt open re-probes.
+	function self:on_backend_logout()
+		self:on_context_exit("backend_logout")
+		self._operation_sequence = self._operation_sequence + 1
+		self._operation_inflight = false
+		self._operation_promise = nil
+		self._operation_kind = nil
+		self._operation_read_only = false
+		self._operation_elapsed = 0
+		self._operation_started_at = nil
+		self._operation_quarantined = false
+		self._auxiliary_inflight_count = 0
+		self._reconciliation_required = true
+		release_if_settled()
+	end
+
 	function self:on_setting_changed(setting_id)
 		if type(setting_id) ~= "string" or string.sub(setting_id, 1, #"auto_crafter_") ~= "auto_crafter_" then
 			return false
@@ -2654,7 +2672,7 @@ function Controller.new(dependencies)
 			return true
 		end
 
-		if self._view_is_valid then
+		if self._view_is_valid and not no_probe_setting_ids[setting_id] then
 			return self:_schedule_probe("setting_changed")
 		end
 

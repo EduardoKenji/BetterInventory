@@ -275,6 +275,55 @@ def test_reload_fence():
     print("Cross-generation native write fence and late-dispatch regressions passed.")
 
 
+def test_backend_logout_reset():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        package.preload["scripts/foundation/utilities/promise"] = function()
+            return {rejected=function(err) return {rejected=true, error_value=err} end}
+        end
+        BackendManager = {logout=function() end}
+        package.preload["scripts/foundation/managers/backend/backend_manager"] = function() return BackendManager end
+        safe_hooks, enabled_hooks = {}, {}
+        test_mod = {
+            hook=function() end,
+            hook_safe=function(_, target, method, handler) safe_hooks[#safe_hooks + 1] = {target, method, handler} end,
+            hook_enable=function(_, target, method) enabled_hooks[#enabled_hooks + 1] = {target, method} end,
+            error=function() end, info=function() end,
+        }
+        crafter = {logouts=0, is_busy=function() return false end}
+        function crafter.on_backend_logout() crafter.logouts = crafter.logouts + 1 end
+        function pending()
+            local p = {}
+            function p:next(success, failure) self.success, self.failure = success, failure; return self end
+            return p
+        end
+    """)
+    lua.globals().Guard = lua.execute(GUARD_PATH.read_text(encoding="utf-8"), name=str(GUARD_PATH))
+    lua.execute("""
+        Guard.configure({mod=test_mod, auto_crafter=crafter})
+        Guard.install_hooks(test_mod)
+        assert(#safe_hooks == 1 and safe_hooks[1][1] == BackendManager and safe_hooks[1][2] == "logout")
+        -- Logout cancels the in-flight write, so its callbacks never run; the fence must still clear.
+        local canceled = pending()
+        Guard.with_owned_call(function() return canceled end)
+        assert(Guard.has_pending())
+        safe_hooks[1][3](BackendManager)
+        assert(not Guard.has_pending() and crafter.logouts == 1)
+        -- A stray callback from before the reset cannot release a newer write.
+        local fresh = pending()
+        Guard.with_owned_call(function() return fresh end)
+        canceled.success({})
+        assert(Guard.has_pending())
+        fresh.success({})
+        assert(not Guard.has_pending())
+        -- DMF disables hooks before on_disabled; the logout reset stays live.
+        Guard.set_active(false)
+        assert(#enabled_hooks == 1 and enabled_hooks[1][1] == BackendManager and enabled_hooks[1][2] == "logout")
+    """)
+    print("Backend logout fence reset regressions passed.")
+
+
 if __name__ == "__main__":
     main()
     test_reload_fence()
+    test_backend_logout_reset()

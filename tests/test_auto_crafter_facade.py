@@ -154,6 +154,21 @@ def main() -> None:
         controller.is_busy = function() error("dead") end
         facade.update(0.1)
         assert(queue.state_value == "stopped")
+
+        -- Backend logout: no in-flight callback will ever arrive, so a running
+        -- queue must end and clear in the same call and release the account lock.
+        upvalue("controller_faulted", false)
+        queue = fake_queue("running")
+        function queue:is_stoppable() return self.state_value == "running" end
+        function queue:stop() self.state_value = "stopping" end
+        function queue:is_busy() return self.state_value ~= "stopped" and self.state_value ~= "empty" end
+        function queue:clear() if self:is_busy() then return false end self.state_value = "empty" end
+        controller = fake_controller(true)
+        function controller:on_backend_logout() self.busy = false end
+        upvalue("controller", controller)
+        upvalue("games_lantern_queue", queue)
+        facade.on_backend_logout()
+        assert(queue.state_value == "empty" and facade.is_busy() == false)
         ''',
         facade,
     )

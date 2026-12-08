@@ -453,6 +453,12 @@ function AutomaticDiscard.new(transaction, dependencies)
 		if promise and type(promise.cancel) == "function" then
 			pcall(promise.cancel, promise)
 		end
+
+		-- A cancelled final-revalidation GET never settles, so nothing else would
+		-- release its lease. A dispatched DELETE keeps its lease until it settles.
+		if promise and state.mutation_pipeline_inflight and not state.delete_inflight then
+			release_mutation_pipeline(state.mutation_transaction_token)
+		end
 	end
 
 	function automatic:morningstar_auto_discard_is_busy(mod)
@@ -546,12 +552,13 @@ function AutomaticDiscard.new(transaction, dependencies)
 			state.read_elapsed = state.read_elapsed + elapsed
 
 			if state.read_elapsed >= AUTOMATIC_DISCARD_READ_TIMEOUT then
+				local final_revalidation = state.mutation_pipeline_inflight
+
+				-- Cancelling a final-revalidation GET also releases its lease.
 				self:cancel_read_promise()
 
-				if state.mutation_pipeline_inflight then
-					local transaction_token = state.mutation_transaction_token
+				if final_revalidation then
 					info(mod, "Final revalidation timed out safely; no delete request was dispatched.")
-					release_mutation_pipeline(transaction_token)
 				else
 					state.started = false
 					state.elapsed = 0

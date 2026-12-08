@@ -374,5 +374,52 @@ def main() -> None:
         assert probe.presentation_snapshot(probe)["busy"] is ("busy" in flags), state
 
 
+def test_reselects_after_brunt_selection_moves() -> None:
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    queue_module = lua.execute(QUEUE_PATH.read_text(encoding="utf-8"), name=str(QUEUE_PATH))
+    harness = lua.execute(
+        """
+        local h = {brunt = nil, selections = 0, starts = 0, probe_ready = true}
+        h.deps = {
+            select_job = function(job) h.selections = h.selections + 1; h.brunt = job.offer.master_id; return true end,
+            configure_job = function() return true end,
+            prepare_job = function(job)
+                if h.brunt ~= job.offer.master_id then return nil, "waiting for native weapon selection" end
+                if not h.probe_ready then return nil, "waiting for fresh authoritative probe" end
+                return true
+            end,
+            start_job = function() h.starts = h.starts + 1; return true end,
+            stop_job = function() return true end,
+            view_is_valid = function() return true end,
+        }
+        h.build = {kind = "games_lantern_build", jobs = {{kind = "games_lantern_job", slot = "melee", dump_stat = "damage",
+            offer = {master_id = "melee"}, perks = {{id = "p1"}, {id = "p2"}}, blessings = {{id = "b1"}, {id = "b2"}}}}}
+        return h
+        """
+    )
+    queue = queue_module.new(harness.deps)
+    assert queue.install(queue, harness.build) is True
+    assert queue.start(queue) is True and queue.state(queue) == "running"
+    assert queue.on_event(queue, "operation_failed", lua.table_from({"error": "boom"})) is True
+    assert queue.state(queue) == "failed"
+    # The player browses Brunt before resuming: start must re-select, not wait in preflight forever.
+    harness.brunt = "other"
+    assert queue.start(queue) is True
+    assert queue.state(queue) == "running" and harness.selections == 2 and harness.starts == 2
+
+    # Selection moved mid-preflight (waiting on a probe): the next update re-selects the job.
+    queue = queue_module.new(harness.deps)
+    assert queue.install(queue, harness.build) is True
+    harness.probe_ready = False
+    assert queue.start(queue) is True and queue.state(queue) == "preflighting"
+    harness.brunt = "other"
+    queue.update(queue, 0.1)
+    harness.probe_ready = True
+    queue.update(queue, 0.1)
+    assert queue.state(queue) == "running" and harness.selections == 4, (queue.state(queue), harness.selections)
+    assert "last_event" not in dict(queue.snapshot(queue))
+
+
 if __name__ == "__main__":
     main()
+    test_reselects_after_brunt_selection_moves()

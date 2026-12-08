@@ -138,18 +138,24 @@ function Adapter.spawn(url, generation, max_bytes)
 	local status_win = "Z:\\tmp\\BetterInventory_games_lantern_" .. tag .. ".status"
 	local script_win = "Z:\\tmp\\BetterInventory_games_lantern_" .. tag .. ".sh"
 	local pid_win = "Z:\\tmp\\BetterInventory_games_lantern_" .. tag .. ".pid"
+	local cancel_unix = "/tmp/BetterInventory_games_lantern_" .. tag .. ".cancel"
+	local cancel_win = "Z:\\tmp\\BetterInventory_games_lantern_" .. tag .. ".cancel"
 	local limit = tonumber(max_bytes) or MAX_BYTES
 	local quoted_url = shell_single_quote(url)
-	local paths = { output_win, done_win, status_win, script_win, pid_win }
+	local paths = { output_win, done_win, status_win, script_win, pid_win, cancel_win }
 
 	cleanup_paths(paths)
 
 	if not quoted_url or not write_file(script_win, {
 		"echo $$ > " .. shell_single_quote(pid_unix),
-		"out=" .. shell_single_quote(output_unix) .. "; done=" .. shell_single_quote(done_unix) .. "; status=" .. shell_single_quote(status_unix),
+		"out=" .. shell_single_quote(output_unix) .. "; done=" .. shell_single_quote(done_unix) .. "; status=" .. shell_single_quote(status_unix) .. "; cancel=" .. shell_single_quote(cancel_unix) .. "; pidfile=" .. shell_single_quote(pid_unix),
+		-- Cleanup can run before the pid exists (no kill) or before curl creates its
+		-- files; with the cancel marker present the script removes them on exit.
+		"trap 'if [ -e \"$cancel\" ]; then rm -f \"$out\" \"$status\" \"$done\" \"$pidfile\" \"$0\" \"$cancel\"; fi' EXIT",
 		"child_pid=",
 		"cleanup_child() { if [ -n \"$child_pid\" ]; then kill -TERM \"$child_pid\" 2>/dev/null; wait \"$child_pid\" 2>/dev/null; fi; }",
 		"trap 'cleanup_child; exit 143' HUP INT TERM",
+		"if [ -e \"$cancel\" ]; then exit 143; fi",
 		-- Games Lantern canonical UUID URLs redirect once to their slugged page.
 		-- Match the Windows adapter while bounding both count and protocol; the
 		-- coordinator validates the final host, UUID, and slug before parsing.
@@ -184,6 +190,7 @@ function Adapter.spawn(url, generation, max_bytes)
 		status_path = status_win,
 		script_path = script_win,
 		pid_path = pid_win,
+		cancel_path = cancel_win,
 		max_bytes = limit,
 	}
 end
@@ -222,6 +229,11 @@ function Adapter.cleanup(handle)
 	end
 	-- A done file means the process already exited; its PID may have been reused.
 	if not handle.completed and not read_file(handle.done_path, 64) then
+		-- Before any kill: the script's EXIT trap then removes files curl writes
+		-- after the removal below, and the marker itself.
+		if handle.cancel_path then
+			write_file(handle.cancel_path, {})
+		end
 		local pid_text = read_file(handle.pid_path, 32)
 		local pid = tonumber(pid_text and string.match(pid_text, "%d+") or nil)
 		local api = io_api()

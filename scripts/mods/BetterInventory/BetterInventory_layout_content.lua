@@ -1543,6 +1543,8 @@ end
 local function capture_native_weapon_family(content, item)
 	content.better_inventory_native_family_item = item
 	content.better_inventory_native_family_name = nil
+	-- Restored when a custom name is cleared; refreshes do not re-run the native init.
+	content.better_inventory_native_sub_display_name = content.sub_display_name
 
 	local native_name = content.display_name
 	local direct_name = direct_weapon_family_name(item)
@@ -1665,6 +1667,7 @@ local function format_item_name(mod, widget, element, append_mark_to_name, force
 		else
 			content.better_inventory_native_family_item = nil
 			content.better_inventory_native_family_name = nil
+			content.better_inventory_native_sub_display_name = nil
 		end
 	end
 
@@ -1748,6 +1751,10 @@ local function format_item_name(mod, widget, element, append_mark_to_name, force
 
 	if family_name then
 		content.display_name = family_name
+	end
+
+	if content.better_inventory_native_family_item == item and content.better_inventory_native_sub_display_name ~= nil then
+		content.sub_display_name = content.better_inventory_native_sub_display_name
 	end
 
 	if not append_mark_to_name then

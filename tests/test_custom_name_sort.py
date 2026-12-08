@@ -86,6 +86,12 @@ def main():
         Sorting.invalidate_custom_names()
         table.sort(layout, view._sort_options[1].sort_function)
         assert(layout[1].item.gear_id == "axe")
+        -- A Name It "sub" name is the subtitle; the title (native name) is sorted.
+        custom["axe"] = {name = "Zed", name_target = "sub"}
+        Sorting.invalidate_custom_names()
+        table.sort(layout, view._sort_options[1].sort_function)
+        assert(layout[1].item.gear_id == "axe")
+        assert(Sorting.custom_name(mod, {gear_id = "axe"}) == nil)
 
         -- ItemSorting's own Name options (new/equipped/MyFavorites groups inside
         -- an opaque closure) keep their comparator; custom names are not applied.
@@ -105,6 +111,37 @@ def main():
         assert(item_sorting_layout[1].item.gear_id == "plain")
         Sorting.set_integration(nil)
     ''')
+
+    # A rename must re-sort open views even with Equipment Text Search off
+    # (search's reorder path was the only one that re-sorted).
+    bootstrap = (RUNTIME / "BetterInventory.lua").read_text(encoding="utf-8")
+    start = bootstrap.index('if type(ItemCustomization.set_change_listener) == "function" then')
+    stop = bootstrap.index("AccountMutationGuard.configure(", start)
+    lua.execute(
+        '''
+        local source = ...
+        local listener, requested, invalidated = nil, {}, 0
+        local view_a, view_b = {}, {}
+        local env = setmetatable({
+            ItemCustomization = {set_change_listener = function(callback) listener = callback end},
+            Layout = {},
+            Features = {
+                _sorting = {invalidate_custom_names = function() invalidated = invalidated + 1 end},
+                -- Text Search off: the search facade reorders nothing.
+                search_settings_changed = function() return 0 end,
+                _registered_sort_views = {[view_a] = true, [view_b] = true},
+                request_inventory_resort = function(view) requested[#requested + 1] = view end,
+            },
+        }, {__index = _G})
+        local chunk = (loadstring or load)(source, "=change_listener", "t", env)
+        if setfenv then setfenv(chunk, env) end
+        chunk()
+        listener("axe")
+        assert(invalidated == 1)
+        assert(#requested == 2, "resorts requested " .. #requested)
+        ''',
+        bootstrap[start:stop],
+    )
     print("Custom-name sort checks passed.")
 
 

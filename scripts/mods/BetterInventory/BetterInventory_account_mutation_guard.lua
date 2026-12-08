@@ -12,6 +12,7 @@ local fence = { generation = 0, pending = 0 }
 local generation = 0
 local active = true
 local installed_hooks = {}
+local logout_hook
 local pack_values = table.pack or function(...)
 	return { n = select("#", ...), ... }
 end
@@ -123,6 +124,23 @@ function Guard.set_active(value)
 			pcall(host_mod.hook_enable, host_mod, hook[1], hook[2])
 		end
 	end
+	-- Logout only clears state that can never settle, so it stays live while disabled.
+	if not active and logout_hook and host_mod and type(host_mod.hook_enable) == "function" then
+		pcall(host_mod.hook_enable, host_mod, logout_hook, "logout")
+	end
+end
+
+-- BackendManager.logout runs Promise.reset() and cancels every backend promise;
+-- a canceled promise never runs next/catch, so in-flight writes can never settle.
+function Guard.on_backend_logout()
+	fence.epoch = (fence.epoch or 0) + 1
+	fence.pending = 0
+	fence.owner_generation = nil
+	blocked_notice_keys = {}
+	if auto_crafter and type(auto_crafter.on_backend_logout) == "function" then
+		local ok, err = pcall(auto_crafter.on_backend_logout)
+		if not ok then log("error", "Auto Crafter logout reset failed: " .. tostring(err)) end
+	end
 end
 
 local function observe_settlement(result)
@@ -134,9 +152,11 @@ local function observe_settlement(result)
 		state.owner_generation = generation
 	end
 	state.pending = state.pending + 1
+	local epoch = state.epoch
 	local settled = false
 	local function settle()
-		if not settled then
+		-- A write from before a logout reset was already dropped from pending.
+		if not settled and state.epoch == epoch then
 			settled = true
 			state.pending = state.pending - 1
 			if state.pending == 0 then state.owner_generation = nil end
@@ -282,6 +302,12 @@ function Guard.install_hooks(mod)
 				end
 			end
 		end
+	end
+
+	local backend_ok, backend_manager = pcall(require, "scripts/foundation/managers/backend/backend_manager")
+	if backend_ok and type(backend_manager) == "table" and type(backend_manager.logout) == "function" and type(mod.hook_safe) == "function" then
+		local hook_ok, hook_error = pcall(mod.hook_safe, mod, backend_manager, "logout", function() Guard.on_backend_logout() end)
+		if hook_ok then logout_hook = backend_manager else log("error", "Could not hook backend logout: " .. tostring(hook_error)) end
 	end
 
 	log("info", string.format("Installed %d account-mutation interception hook(s).", installed))

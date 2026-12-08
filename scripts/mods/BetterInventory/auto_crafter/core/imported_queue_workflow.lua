@@ -51,7 +51,6 @@ function ImportedQueueWorkflow.install(self, services)
 		self._run_imported_job = nil
 		self._catalog = job.catalog
 		self._catalog_key = offer_key(job.offer)
-		self._selected_target_key = nil
 		self:_refresh_plan("games_lantern_job_staged")
 
 		return true
@@ -66,7 +65,6 @@ function ImportedQueueWorkflow.install(self, services)
 		self._run_imported_job = nil
 		self._catalog = nil
 		self._catalog_key = nil
-		self._selected_target_key = nil
 		self._selected_native_key = nil
 		self:_refresh_plan("games_lantern_job_cleared")
 

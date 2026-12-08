@@ -10,6 +10,9 @@ local OWNER = "curio_consecration"
 local request
 local elapsed = 0
 local poll_interval = 2
+-- A stuck head entry re-downloads all account gear per poll: back off 30 s .. 600 s.
+local backoff = 0
+local backoff_context
 local notices = {}
 
 local function valid_id(value)
@@ -32,7 +35,8 @@ local function persist(mod, value)
 end
 
 local function notice(mod, key, text)
-	poll_interval = 30
+	backoff = math.min(math.max(backoff * 2, 30), 600)
+	poll_interval = backoff
 	if notices[key] == text then return end
 	notices[key] = text
 	if type(mod.warning) == "function" then pcall(mod.warning, mod, "%s", text) end
@@ -113,6 +117,11 @@ end
 
 function Consecration.update(mod, dt, blocked)
 	local context, account = current_context(mod)
+	-- Re-entering the hub (or a new character) earns an immediate poll again.
+	if context ~= backoff_context then
+		backoff_context = context
+		if context then backoff, poll_interval = 0, 2 end
+	end
 	if not context or blocked then Consecration.cancel(); return end
 	if request then
 		request.age = request.age + dt
@@ -153,7 +162,7 @@ function Consecration.update(mod, dt, blocked)
 		local latest = journal(mod)
 		latest[account] = type(latest[account]) == "table" and latest[account] or {}
 		latest[account][id] = value
-		if value == nil then notices[id] = nil end
+		if value == nil then notices[id] = nil; backoff = 0 end
 		persist(mod, latest)
 	end
 	local ok, chain = pcall(function()
@@ -206,6 +215,7 @@ function Consecration.update(mod, dt, blocked)
 				entry.attempted_rarity = rarity
 				save_entry(entry)
 				current.writing = true
+				backoff = 0
 				return current.scope.with_owned_call(function()
 					return service:upgrade_gadget_rarity(id, costs)
 				end)

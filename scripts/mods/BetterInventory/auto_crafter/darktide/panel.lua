@@ -45,6 +45,12 @@ local CONTENT_VERTICAL_PADDING = 10
 local MAX_SELECTION_ATTEMPTS = 30
 local INPUT_POLL_INTERVAL = 0.1
 local IDLE_POLL_INTERVAL = 0.5
+local CUSTOM_STAT_KEYS = {}
+for index = 1, 5 do
+	CUSTOM_STAT_KEYS[index] = { "custom_stat_label_" .. index, "custom_stat_value_" .. index, "custom_stat_decrease_hotspot_" .. index, "custom_stat_increase_hotspot_" .. index }
+end
+-- Settings whose value decides which panel rows exist; part of the layout signature.
+local LAYOUT_SETTINGS = { "auto_crafter_custom_stats", "auto_crafter_cap_by_dockets", "auto_crafter_cap_by_max_purchases", "auto_crafter_show_perk_grid", "auto_crafter_show_blessing_grid", "auto_crafter_level_mastery_20", "auto_crafter_change_perks", "auto_crafter_change_blessings", "auto_crafter_favorite_result" }
 local SECTION_PLANNER = "planner"
 local SECTION_QUEUE = "games_lantern_queue"
 local SECTION_MARKS = "marks"
@@ -176,18 +182,29 @@ local function safe_call(fn, ...)
 	return pcall(fn, ...)
 end
 
-local function keyboard_key_down(name)
+-- Button indices never change for one Keyboard object; Ctrl+V is polled every frame.
+local keyboard_indices = {}
+
+local function keyboard_key_down(name, include_press)
 	local keyboard = rawget(_G, "Keyboard")
 	if not keyboard or type(keyboard.button_index) ~= "function" then
 		return false
 	end
 
-	local index_ok, index = pcall(keyboard.button_index, name)
-	if not index_ok or index == nil then
-		index_ok, index = pcall(keyboard.button_index, keyboard, name)
+	if keyboard_indices.keyboard ~= keyboard then
+		keyboard_indices = { keyboard = keyboard }
+	end
+	local index = keyboard_indices[name]
+	if index == nil then
+		local index_ok, value = pcall(keyboard.button_index, name)
+		if not index_ok or value == nil then
+			index_ok, value = pcall(keyboard.button_index, keyboard, name)
+		end
+		index = index_ok and value or false
+		keyboard_indices[name] = index
 	end
 
-	if not index_ok or index == nil then
+	if not index then
 		return false
 	end
 
@@ -199,8 +216,12 @@ local function keyboard_key_down(name)
 			ok, value = pcall(keyboard.button, keyboard, index)
 		end
 
-		if ok then
-			return value == true or (tonumber(value) or 0) > 0
+		if ok and (value == true or (tonumber(value) or 0) > 0) then
+			return true
+		end
+		-- include_press also catches a tap pressed and released within one frame.
+		if ok and not include_press then
+			return false
 		end
 	end
 
@@ -218,7 +239,7 @@ local function keyboard_key_down(name)
 end
 
 local function ctrl_v_down()
-	if not keyboard_key_down("v") then
+	if not keyboard_key_down("v", true) then
 		return false
 	end
 
@@ -348,13 +369,9 @@ local function localized_game_text(localization_key)
 	return value
 end
 
-local function display_stat_name(stat_name, display_name_key)
-	local localized = localized_game_text(display_name_key)
+local stat_name_cache = {}
 
-	if localized then
-		return localized
-	end
-
+local function fallback_stat_name(stat_name)
 	local raw_name = string.lower(tostring(stat_name or "?"))
 
 	for _, definition in ipairs(STAT_LABEL_PATTERNS) do
@@ -370,6 +387,29 @@ local function display_stat_name(stat_name, display_name_key)
 	end)
 
 	return semantic_name
+end
+
+-- Refresh closures label stats every frame; the label depends only on these two inputs.
+local function display_stat_name(stat_name, display_name_key)
+	local key, name = display_name_key, stat_name
+	if key == nil then key = false end
+	if name == nil then name = false end
+	local by_key = stat_name_cache[key]
+	local cached = by_key and by_key[name]
+	if cached then
+		return cached
+	end
+
+	local localized = localized_game_text(display_name_key)
+	local value = localized or fallback_stat_name(stat_name)
+	-- Never pin the fallback while a real localization key is unresolved.
+	if localized or type(display_name_key) ~= "string" or display_name_key == "" then
+		by_key = by_key or {}
+		stat_name_cache[key] = by_key
+		by_key[name] = value
+	end
+
+	return value
 end
 
 local function offer_selection_identity(offer)
@@ -719,18 +759,23 @@ function Panel.new(dependencies)
 				widget.content.trait_count = #options.trait_options
 				widget.content.trait_target_1_index = 0
 				widget.content.trait_target_2_index = 0
+				-- Labels and icons are fixed for this entry's options; write them once per widget.
+				local apply_static = widget.content.trait_static_options ~= options.trait_options
+				widget.content.trait_static_options = options.trait_options
 
 				for index, option in ipairs(options.trait_options) do
-					local option_icon = type(option.icon) == "string" and option.icon or ""
-					local option_frame = type(option.frame) == "string" and option.frame or ""
+					if apply_static then
+						local option_icon = type(option.icon) == "string" and option.icon or ""
+						local option_frame = type(option.frame) == "string" and option.frame or ""
 
-					widget.content["trait_label_" .. tostring(index)] = option.short_label or option.label
-					widget.content["trait_icon_" .. tostring(index)] = option_icon
-					local icon_style = widget.style and widget.style["trait_icon_" .. tostring(index)]
+						widget.content["trait_label_" .. tostring(index)] = option.short_label or option.label
+						widget.content["trait_icon_" .. tostring(index)] = option_icon
+						local icon_style = widget.style and widget.style["trait_icon_" .. tostring(index)]
 
-					if icon_style and icon_style.material_values then
-						icon_style.material_values.icon = option_icon
-						icon_style.material_values.frame = option_frame
+						if icon_style and icon_style.material_values then
+							icon_style.material_values.icon = option_icon
+							icon_style.material_values.frame = option_frame
+						end
 					end
 
 					if option.value == target_1 then
@@ -1138,16 +1183,19 @@ function Panel.new(dependencies)
 		local queue_job = self:_selected_queue_job(queue)
 		local editor_enabled = not queue_job or queue and queue.state == "staged"
 
-		widget.content.custom_stat_total_label = localize("auto_crafter_panel_custom_stat_total")
-		widget.content.custom_stat_total = tostring(total) .. "/380"
-		widget.content.custom_stat_total_value = total
+		widget.content.custom_stat_total_label = widget.content.custom_stat_total_label or localize("auto_crafter_panel_custom_stat_total")
+		if widget.content.custom_stat_total_value ~= total or not widget.content.custom_stat_total then
+			widget.content.custom_stat_total = tostring(total) .. "/380"
+			widget.content.custom_stat_total_value = total
+		end
 
 		for index = 1, 5 do
-			widget.content["custom_stat_label_" .. tostring(index)] = labels[index]
-			widget.content["custom_stat_value_" .. tostring(index)] = tostring(values[index])
+			local keys = CUSTOM_STAT_KEYS[index]
+			widget.content[keys[1]] = labels[index]
+			widget.content[keys[2]] = tostring(values[index])
 
-			local decrease = widget.content["custom_stat_decrease_hotspot_" .. tostring(index)]
-			local increase = widget.content["custom_stat_increase_hotspot_" .. tostring(index)]
+			local decrease = widget.content[keys[3]]
+			local increase = widget.content[keys[4]]
 
 			if decrease then decrease.disabled = not editor_enabled or values[index] <= 60 end
 			if increase then increase.disabled = not editor_enabled or values[index] >= 80 or total >= 380 end
@@ -2362,11 +2410,41 @@ function Panel.new(dependencies)
 			self:_reconcile_trait_targets()
 		end
 
-		if previous_plan ~= self._plan or previous_active ~= workflow_active(state, self:_games_lantern_queue()) then
+		local layout_signature = self._layout_signature
+		if previous_plan ~= self._plan then
+			-- The controller rebuilds the plan table on every refresh; rebuild rows only when a build-time value changed.
+			layout_signature = self:_build_layout_signature()
+		end
+		if layout_signature ~= self._layout_signature or previous_active ~= workflow_active(state, self:_games_lantern_queue()) then
+			self._layout_signature = layout_signature
 			self:_queue_layout(1)
 		end
 
 		return true
+	end
+
+	-- Everything _entries captures at build time (not via refresh) from the plan, the data snapshot or settings a plan rebuild reflects.
+	function self:_build_layout_signature()
+		local plan = self._plan or {}
+		local snapshot = self._snapshot or {}
+		local catalog = plan.trait_catalog
+		local _, selected = self:_selected_offers(snapshot)
+		local parts = {
+			tostring(self._plan ~= nil), tostring(catalog), tostring(catalog and catalog.available), tostring(snapshot.store and snapshot.store.offer_count),
+			tostring(snapshot.gear and snapshot.gear.item_count), tostring(selected), self:_manual_queue_detail(plan), self:_planner_fallback_text(),
+		}
+		for _, setting_id in ipairs(LAYOUT_SETTINGS) do
+			parts[#parts + 1] = tostring(self:_setting(setting_id))
+		end
+		for _, button in ipairs(self:_planner_dump_stat_buttons()) do
+			parts[#parts + 1] = tostring(button.name) .. "=" .. tostring(button.label)
+		end
+		local offer = self:_selected_store_offer(snapshot)
+		for _, mark in ipairs(offer and offer.marks or {}) do
+			parts[#parts + 1] = tostring(mark.master_id) .. "=" .. tostring(mark.display_name) .. "=" .. tostring(mark.sub_display_name)
+		end
+
+		return table.concat(parts, "\31")
 	end
 
 	function self:update(dt)
@@ -2379,7 +2457,14 @@ function Panel.new(dependencies)
 		self._idle_poll_elapsed = (self._idle_poll_elapsed or 0) + elapsed
 		local input_due = self._input_poll_elapsed >= INPUT_POLL_INTERVAL
 		local idle_due = self._idle_poll_elapsed >= IDLE_POLL_INTERVAL
-		local immediate = self._layout_pending == true or self._presentation_snapshots_dirty == true or self._queue_snapshot_cache == nil or self._import_snapshot_cache == nil
+		-- Sampled every frame: a V tap shorter than INPUT_POLL_INTERVAL must not be lost.
+		local ctrl_v = ctrl_v_down()
+		local paste_pressed = false
+		if ctrl_v and not self._ctrl_v_down then
+			paste_pressed = type(self._games_lantern_paste) == "function"
+		end
+		self._ctrl_v_down = ctrl_v
+		local immediate = paste_pressed or self._layout_pending == true or self._presentation_snapshots_dirty == true or self._queue_snapshot_cache == nil or self._import_snapshot_cache == nil
 
 		if not immediate and not input_due and not idle_due then
 			return
@@ -2397,26 +2482,18 @@ function Panel.new(dependencies)
 			self:_refresh_games_lantern_snapshots()
 			snapshots_refreshed = true
 		end
-		local ctrl_v = self._ctrl_v_down
+		if paste_pressed then
+			local current_queue = self:_games_lantern_queue()
+			local current_owned = current_queue and current_queue.job_count > 0 and current_queue.state ~= "empty" and current_queue.state ~= "complete"
+			local current_active = current_owned and current_queue.busy == true
 
-		if input_due then
-			ctrl_v = ctrl_v_down()
+			if not current_active then
+				local pasted, paste_error = self:_request_games_lantern_paste()
 
-			if ctrl_v and not self._ctrl_v_down and type(self._games_lantern_paste) == "function" then
-				local current_queue = self:_games_lantern_queue()
-				local current_owned = current_queue and current_queue.job_count > 0 and current_queue.state ~= "empty" and current_queue.state ~= "complete"
-				local current_active = current_owned and current_queue.busy == true
-
-				if not current_active then
-					local pasted, paste_error = self:_request_games_lantern_paste()
-
-					if pasted ~= true then
-						log("info", "Games Lantern Ctrl+V import was not started: " .. tostring(paste_error))
-					end
+				if pasted ~= true then
+					log("info", "Games Lantern Ctrl+V import was not started: " .. tostring(paste_error))
 				end
 			end
-
-			self._ctrl_v_down = ctrl_v
 		end
 
 		if snapshots_refreshed then
@@ -2605,6 +2682,7 @@ function Panel.new(dependencies)
 		self._snapshot = nil
 		self._controller_state = nil
 		self._plan = nil
+		self._layout_signature = nil
 		self._phase = "view_ready"
 		self._selected_offer_id = nil
 		self._selected_offer_key = nil
@@ -2658,6 +2736,7 @@ function Panel.new(dependencies)
 		self._snapshot = nil
 		self._controller_state = nil
 		self._plan = nil
+		self._layout_signature = nil
 		self._phase = "idle"
 		self._selected_offer_id = nil
 		self._selected_offer_key = nil

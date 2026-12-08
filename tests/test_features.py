@@ -4011,6 +4011,29 @@ def main() -> None:
     assert globals_.automatic_fetch_count == fallback_fetch_count + 1
     features.cancel_morningstar_auto_discard()
 
+    # Cancelling (or timing out) the accepted pass while its final revalidation
+    # GET is pending must release the automatic lease: the cancelled promise
+    # never settles, so no continuation would release it later.
+    for settle_pending_revalidation in ("cancel", "timeout"):
+        globals_.captured_popup = None
+        globals_.automatic_deleted_ids = None
+        features.begin_morningstar_auto_discard(mod)
+        features.update_morningstar_auto_discard(mod, 5)
+        globals_.automatic_defer_fetch = True
+        globals_.captured_popup.options[1].callback()
+        assert features.automatic_discard_read_request_count() == 1
+        assert features.discard_owner() == "automatic"
+        if settle_pending_revalidation == "cancel":
+            features.cancel_morningstar_auto_discard()
+        else:
+            features.update_morningstar_auto_discard(mod, 45)
+        assert features.automatic_discard_read_request_count() == 0
+        assert features.discard_owner() is None
+        assert features.morningstar_auto_discard_is_busy(mod) is False
+        assert globals_.automatic_deleted_ids is None
+        globals_.automatic_defer_fetch = False
+        features.cancel_morningstar_auto_discard()
+
     # Automatic mode uses a non-blocking notification when the completed scan
     # has no eligible candidates, regardless of confirmation behavior.
     globals_.automatic_add_mission_reward_on_invalidation = False

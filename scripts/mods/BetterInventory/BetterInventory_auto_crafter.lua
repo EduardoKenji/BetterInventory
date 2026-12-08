@@ -1487,6 +1487,18 @@ local function settle_queue_stop()
 	end
 end
 
+-- Logout cancels every backend promise, so in-flight work can never settle: end it here.
+function AutoCrafter.on_backend_logout()
+	if controller then
+		pcall(controller.on_backend_logout, controller)
+	end
+	AutoCrafter.on_context_exit("backend_logout")
+	settle_queue_stop()
+	if games_lantern_queue then
+		pcall(games_lantern_queue.clear, games_lantern_queue)
+	end
+end
+
 function AutoCrafter.update(dt)
 	if panel then
 		local active_panel = panel

@@ -33,25 +33,40 @@ local BRUNT_LISTING_LEFT_INSET = 10
 local BRUNT_LISTING_GAP = 2
 local BRUNT_LISTING_BOTTOM_INSET = 2
 local brunt_listing_hook_installed = false
+-- DMF mod objects live until a full mods reload, which re-executes this module too,
+-- so a found WKC is kept; a missing one is looked up again in case it registers later.
+local wkc_reference
 
 local function optional_wkc()
-	if type(get_mod) ~= "function" then
+	local wkc = wkc_reference
+
+	if not wkc then
+		if type(get_mod) ~= "function" then
+			return nil
+		end
+
+		local success, found = pcall(get_mod, "wkc")
+		wkc = success and type(found) == "table" and found or nil
+		wkc_reference = wkc
+	end
+
+	-- A disabled WKC reports no kills, which would otherwise show zero on every weapon.
+	if wkc and type(wkc.is_enabled) == "function" and wkc:is_enabled() == false then
 		return nil
 	end
 
-	local success, wkc = pcall(get_mod, "wkc")
-
-	return success and type(wkc) == "table" and wkc or nil
+	return wkc
 end
 
+-- BI's own DMF settings: mod:get is a table lookup that cannot raise, so no pcall per frame.
 local function setting(mod, setting_id, fallback)
 	if not mod or type(mod.get) ~= "function" then
 		return fallback
 	end
 
-	local success, value = pcall(mod.get, mod, setting_id)
+	local value = mod:get(setting_id)
 
-	if success and value ~= nil then
+	if value ~= nil then
 		return value
 	end
 
@@ -249,6 +264,26 @@ end
 local function store_zero_kills_enabled(mod)
 	return setting(mod, "weapon_kill_counter_show_zero_kills", true) == true
 		and setting(mod, "weapon_kill_counter_show_zero_kills_in_stores", true) == true
+end
+
+-- Offer kills cannot change while the vendor view is open (its widgets are rebuilt on
+-- reopen), so the WKC lookup is cached per item and WKC instance; BI's zero settings stay live.
+local function brunt_zero_kills(mod, content)
+	if not store_zero_kills_enabled(mod) then
+		return false
+	end
+
+	local item = item_from_content(content)
+	local wkc = optional_wkc() or false
+
+	if content.better_inventory_wkc_zero_item ~= item or content.better_inventory_wkc_zero_wkc ~= wkc then
+		content.better_inventory_wkc_zero_item = item
+		content.better_inventory_wkc_zero_wkc = wkc
+		content.better_inventory_wkc_zero_material = nil
+		content.better_inventory_wkc_zero_cached = wkc and resolved_kills(mod, content, true, wkc) == 0 or false
+	end
+
+	return content.better_inventory_wkc_zero_cached == true
 end
 
 local function zero_kills_allowed(mod, configuration)
@@ -542,16 +577,21 @@ local function cap_brunt_listing_overlay_sizes(item_grid, mod)
 						local zero = content[zero_key]
 
 						if zero == nil then
-							zero = store_zero_kills_enabled(mod) and resolved_kills(mod, content, true) == 0
+							zero = brunt_zero_kills(mod, content)
 						end
 
 						if zero then
 							if style_id == TEXT_STYLE_ID then
 								content[TEXT_STYLE_ID] = "0"
 							elseif style_id == ICON_STYLE_ID then
-								local current_wkc = optional_wkc()
-								local current_configuration = card_configuration(current_wkc) or EMPTY_CONFIGURATION
-								local material = cached_icon_material(current_wkc, current_configuration, content) or DEFAULT_ICON
+								local material = content.better_inventory_wkc_zero_material
+
+								if not material then
+									local current_wkc = optional_wkc()
+									local current_configuration = card_configuration(current_wkc) or EMPTY_CONFIGURATION
+									material = cached_icon_material(current_wkc, current_configuration, content) or DEFAULT_ICON
+									content.better_inventory_wkc_zero_material = material
+								end
 
 								content[ICON_STYLE_ID] = material
 							end
@@ -568,7 +608,7 @@ local function cap_brunt_listing_overlay_sizes(item_grid, mod)
 							return true
 						end
 
-						local zero = store_zero_kills_enabled(mod) and resolved_kills(mod, content, true) == 0
+						local zero = brunt_zero_kills(mod, content)
 
 						content[zero_key] = zero
 
@@ -653,24 +693,26 @@ local function configure_passes(mod, pass_template, card_width, text_left, confi
 		style_id = REFRESH_STYLE_ID,
 		value_id = REFRESH_STYLE_ID,
 		value = function(_, _, _, content)
-			local current_wkc = optional_wkc()
-			local current_configuration = card_configuration(current_wkc) or EMPTY_CONFIGURATION
-			local kills = resolved_kills(mod, content, zero_kills_allowed(mod, configuration), current_wkc, current_configuration)
+			-- Curios share this template; known non-weapons and an absent WKC skip every lookup.
+			local current_wkc = content.better_inventory_is_weapon ~= false and optional_wkc()
+			local current_configuration = current_wkc and card_configuration(current_wkc) or EMPTY_CONFIGURATION
+			local kills = current_wkc and resolved_kills(mod, content, zero_kills_allowed(mod, configuration), current_wkc, current_configuration) or nil
 			content.better_inventory_wkc_text_visible = kills ~= nil
 			content.better_inventory_wkc_icon_visible = kills ~= nil and current_configuration.icon_on ~= false
-			local text = ""
 
-			if kills then
-				if content.better_inventory_wkc_text_kills ~= kills or content.better_inventory_wkc_text_wkc ~= current_wkc then
-					content.better_inventory_wkc_text_kills = kills
-					content.better_inventory_wkc_text_wkc = current_wkc
-					content.better_inventory_wkc_text = abbreviated_kills(current_wkc, kills)
-				end
+			if kills == nil then
+				content[TEXT_STYLE_ID] = ""
 
-				text = content.better_inventory_wkc_text
+				return
 			end
 
-			content[TEXT_STYLE_ID] = text
+			if content.better_inventory_wkc_text_kills ~= kills or content.better_inventory_wkc_text_wkc ~= current_wkc then
+				content.better_inventory_wkc_text_kills = kills
+				content.better_inventory_wkc_text_wkc = current_wkc
+				content.better_inventory_wkc_text = abbreviated_kills(current_wkc, kills)
+			end
+
+			content[TEXT_STYLE_ID] = content.better_inventory_wkc_text
 			local material, scale = cached_icon_material(current_wkc, current_configuration, content)
 			content[ICON_STYLE_ID] = material or DEFAULT_ICON
 			content.better_inventory_wkc_icon_scale = scale or 1

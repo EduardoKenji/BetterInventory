@@ -99,6 +99,17 @@ presented, `_grid` is nil and the call crashes. Guard every call site with
 - Since 1.14.0, rarity 0 colours are fully transparent and native blueprints skip
   rarity colouring for `rarity <= 0`. Never colour text from `RaritySettings[0]`.
 
+### Cancelled promises never settle
+
+- `Promise.cancel` (`foundation/utilities/promise.lua`) empties the callback
+  queue: next/catch on the cancelled promise and everything chained after it
+  never run. Any counter or lease released in a callback must also be
+  released by whoever cancels (discard revalidation, Curio buyer report flush).
+- `BackendManager.logout` (`backend_manager.lua` ~213) calls `Promise.reset()`
+  and cancels every in-flight backend promise. The account-mutation guard
+  hooks it (`hook_safe`) to reset its fence and the Auto Crafter in-flight
+  state; otherwise mutations stay blocked until restart.
+
 ### Favorites
 
 `Items.set_item_id_as_favorite` writes only the **active** character's save,

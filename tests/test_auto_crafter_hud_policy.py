@@ -149,6 +149,14 @@ def main() -> None:
         collectgarbage("restart")
         if hook then debug.sethook(hook, hook_mask, hook_count) end
         assert(per_call < 1.2, "diagnostic_message allocated " .. per_call .. " KB per report")
+        -- Imported queue jobs key their planner config on this signature.
+        local config = {dump_stat="damage", dump_target=80, custom_stats_enabled=true, request_mode="sequential",
+            custom_stat_targets={{name="mobility", display_name_key="loc_mobility", value=70}, "raw"}}
+        local signature = M.planner_config_signature(config)
+        assert(signature == "damage|80|true|nil|nil|nil|nil|nil|nil|nil|nil|sequential|nil|nil|nil|nil|mobility:loc_mobility:70|raw|nil|nil|nil", signature)
+        config.dump_target = 79
+        assert(M.planner_config_signature(config) ~= signature)
+        assert(M.planner_config_signature({}) == string.rep("nil|", 20) .. "nil")
         '''
     )
 

@@ -3579,6 +3579,49 @@ def main() -> None:
 			assert(controller:snapshot().operation_read_only == true)
 		end
 
+		-- Backend logout cancels every promise, so an in-flight purchase and fast
+		-- upgrades never settle: logout must clear them (not quarantine forever),
+		-- end the run, free the lock and still require reconciliation.
+		do
+			local h = lock_harness()
+			local controller = h.controller
+			controller._auxiliary_inflight_count = 1
+			assert(controller:snapshot().operation_inflight == true)
+			controller:on_backend_logout()
+			local snapshot = controller:snapshot()
+			assert(controller:is_busy() == false)
+			assert(snapshot.operation_inflight == false and snapshot.operation_quarantined == false)
+			assert(snapshot.auxiliary_inflight_count == 0 and snapshot.reconciliation_required == true)
+			assert(controller._search == nil and h.token == nil and h.releases == 1)
+		end
+
+		-- A manual run compares Brunt's selection with the key frozen at run start;
+		-- an authoritative refresh between steps must not absorb a selection change.
+		do
+			local h = lock_harness()
+			local controller = h.controller
+			h.settle_request()
+			CurrentOffer = {offerId = "offer-third", masterId = "weapon-third"}
+			controller:_refresh_plan("operation_refresh")
+			controller:update(0.5)
+			assert(h.count("purchase_search_stopped", "selected_weapon_changed") == 1)
+			assert(controller:snapshot().search.running == false)
+		end
+
+		-- Presentation-only settings never schedule a probe (it would overwrite a
+		-- live run's phase and error); probe-affecting settings still do.
+		do
+			local h = lock_harness()
+			local controller = h.controller
+			h.settle_request()
+			controller._phase = "purchase_search"
+			controller._last_error = "kept"
+			assert(controller:on_setting_changed("auto_crafter_show_status_hud") == true)
+			assert(controller._probe_scheduled ~= true and controller._phase == "purchase_search" and controller._last_error == "kept")
+			assert(controller:on_setting_changed("auto_crafter_read_only_probe") == true)
+			assert(controller._probe_scheduled == true)
+		end
+
 		print("Auto Crafter controller Phase 2/3/4 behavior tests passed.")
         '''
     )
