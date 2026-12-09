@@ -1,4 +1,4 @@
-local MOD_VERSION = "3.9.0"
+local MOD_VERSION = "3.9.3"
 local mod = get_mod("BetterInventory")
 local DEFAULT_OPERATIVE_SLOT_CAPACITY = 10
 local MAX_REASONABLE_OPERATIVE_SLOT_CAPACITY = 64
@@ -2055,6 +2055,23 @@ return expand_splices({
 						tooltip = "keep_lantern_curio_panel_separate_tooltip",
 						type = "checkbox",
 						default_value = true,
+					},
+				},
+			},
+			{
+				setting_id = "accurate_curio_names_integration_group",
+				type = "group",
+				sub_widgets = {
+					{
+						setting_id = "curio_notification_name_format",
+						tooltip = "curio_notification_name_format_tooltip",
+						type = "dropdown",
+						default_value = "original",
+						options = {
+							{ text = "curio_name_format_original", value = "original" },
+							{ text = "curio_name_format_primary", value = "primary" },
+							{ text = "curio_name_format_primary_and_perks", value = "primary_and_perks" },
+						},
 					},
 				},
 			},

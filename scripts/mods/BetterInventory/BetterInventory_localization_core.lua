@@ -374,6 +374,15 @@ local localization = {
 	global_store_integration_group = {
 		en = "Mod Integration: GlobalStore",
 	},
+	accurate_curio_names_integration_group = {
+		en = "Mod Integration: Accurate Curio Names",
+	},
+	curio_notification_name_format = {
+		en = "Curio name in \"Added to Wargear\" popup",
+	},
+	curio_notification_name_format_tooltip = {
+		en = "Titles newly acquired Curios in the \"Added to Wargear\" notification by their stats, like Accurate Curio Names did, so Mystery Curio purchases can be judged without opening the inventory. Original name keeps Darktide's name, or Accurate Curio Names' name if that mod is installed. Primary stat and Primary + perk names build the same title as the Curio name format option, using the Curio compression and plus-sign options. Only this popup changes. Default: Original name.",
+	},
 	enable_global_store_integration = {
 		en = "Enable GlobalStore integration",
 	},

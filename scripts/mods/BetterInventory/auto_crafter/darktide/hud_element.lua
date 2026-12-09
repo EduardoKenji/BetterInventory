@@ -78,7 +78,15 @@ end
 
 HudElementBetterInventoryAutoCrafter.update = function (self, dt, t, ui_renderer, render_settings, input_service)
 	local bridge = rawget(_G, "AutoCrafterHelperHudState")
-	local enabled = bridge and type(bridge.enabled) == "function" and bridge.enabled() == true and visible_context()
+	-- The HUD stays drawn under hub views; where the in-view overlay already
+	-- shows this status, step aside so it isn't displayed twice.
+	local overlay_shown = bridge and bridge.view_overlay_drawn == true
+
+	if overlay_shown then
+		bridge.view_overlay_drawn = false
+	end
+
+	local enabled = bridge and not overlay_shown and type(bridge.enabled) == "function" and bridge.enabled() == true and visible_context()
 	local widget = self._widgets_by_name.status
 	local text, line_count, revision = "", 0, false
 

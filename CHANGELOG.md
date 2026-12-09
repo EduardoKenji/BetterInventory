@@ -1,8 +1,21 @@
 # BetterInventory changelog
 
-## 3.9.0 - Unreleased
+## 3.9.3 - Unreleased
 
-Darktide 1.14.0 compatibility release (audited against Darktide-Source-Code `293af811c`, see docs/v3.9.0-darktide-1.14.0-audit.md), plus the 3.8.0 file-by-file audit fixes (see docs/v3.8.0-file-by-file-audit.md).
+- New Mod Options section **Mod Integration: Accurate Curio Names** with **Curio name in "Added to Wargear" popup** (default Original name). Primary stat or Primary + perk names titles newly acquired Curios by their stats in that notification, like Accurate Curio Names did, so Mystery Curio purchases can be judged without opening the inventory. It uses the same title builder as the Curio name format option; only the popup's first line changes. With Accurate Curio Names installed, Original name keeps that mod's title (Nexus request: Level12Lobster).
+
+## 3.9.2 - Released on Nexus Mods
+
+- Auto Crafter: the progress status no longer shows twice in Brunt's Armoury. Two status displays could draw at once: the hub HUD element under the open view, and the in-view overlay of the Armoury Exchange tab host that stays open beneath Brunt's view (it matched the "Vendor" view filter). The overlay now draws only on the top view, and the HUD steps aside whenever the overlay is showing (Nexus report: Level12Lobster).
+- GlobalStore (defensive): if the store grid is ever re-presented with the same cards (Darktide then reuses the card widgets instead of rebuilding them), GlobalStore reloads each portrait itself and releases the old material through the wrong renderer, the same leak 3.9.1 fixed for tab switches. BetterInventory now drops those cards' materials through the grid renderer right before GlobalStore's callback runs. Vendor and GlobalStore presentations normally add a new spacer entry and so rebuild, so this path is rare; BI's search reorders don't go through it. Nexus report ghos7ger (crash while scrolling the store) matches the 3.9.1 bug; their version is unconfirmed.
+
+## 3.9.1 - Released on Nexus Mods
+
+- GlobalStore: switching category tabs in the Multi-Operative store no longer crashes the game about a second later (`render_target_atlas_generator.lua: Trying to destroy RenderResource ... still in use`, holder `ViewElementGrid_...->Material.set_resource`). GlobalStore's portrait-unload callback releases the portrait material through the vendor view's renderer, but cards are drawn by the grid's own renderer, so the material stayed bound to the portrait atlas when BetterInventory retired the outgoing tab. BetterInventory now destroys the outgoing cards' materials through the grid renderer before unloading their portraits (Nexus report: MAKOisHungry).
+
+## 3.9.0 - Released on Nexus Mods
+
+Built from commit `7f38393`. Darktide 1.14.0 compatibility release (audited against Darktide-Source-Code `293af811c`, see docs/v3.9.0-darktide-1.14.0-audit.md), plus the 3.8.0 file-by-file audit fixes (see docs/v3.8.0-file-by-file-audit.md).
 
 - Darktide 1.14.0: every hooked method, required game module and called game function was re-checked; none changed in a way that affects BetterInventory.
 - Automatic Curio buyer: new class checkbox for Darktide 1.14.0's new archetype (`dauntless`, labelled "Dauntless" until its public name is confirmed). Its Curio storefront was already reachable; the checkbox lets you exclude it.

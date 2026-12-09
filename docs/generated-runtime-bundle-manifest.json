@@ -11,7 +11,7 @@
     {
       "archive_path": "BetterInventory/info.json",
       "bytes": 254,
-      "sha256": "ead2ff9964e38021f5ed430ff908b0532250e3e18a9b78542e3839f9d4c726fb",
+      "sha256": "e4510786270125ebf637ac23f7784e0ad9484c14d2a119a442ed1605139a0913",
       "source_path": "info.json"
     },
     {
@@ -112,8 +112,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_data.lua",
-      "bytes": 82840,
-      "sha256": "fbf111c7d324946bcb207bbaab993e657605679aef0a340e2b9a503e40189598",
+      "bytes": 83389,
+      "sha256": "a2d9999cc42ddf314da6f85265b29f0b50cb196768ffb5cf049165acebb18e86",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_data.lua"
     },
     {
@@ -166,8 +166,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_feature_domains.lua",
-      "bytes": 19522,
-      "sha256": "0992188fb86f290de5ef8d9f37900210dd7796fb59ccf5dd209a689aa0025ce1",
+      "bytes": 21520,
+      "sha256": "eab2acc254c6c51e4b6be3ea4a81edcb532bf59c90cc78f0e99328f9c7c42ebf",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_feature_domains.lua"
     },
     {
@@ -238,8 +238,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_layout.lua",
-      "bytes": 3014,
-      "sha256": "1bad4d4317f07d6873693efbcb9f92eefed188333890337687a421800137f5b0",
+      "bytes": 3071,
+      "sha256": "b3e25284ee3687031c60dbe99d4ce81d21cba9660583cbd1bbb2191667540c68",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_layout.lua"
     },
     {
@@ -250,8 +250,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_layout_cards.lua",
-      "bytes": 79185,
-      "sha256": "8544cfbc631cbfa56f60b31cb810ebf3edfc25631978d86e6f674b910631533a",
+      "bytes": 80701,
+      "sha256": "8b7fe8822ebadbd7f9890a3131391a0aca3cfdfcf77754fc366a7d9e9a8f4b5f",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_layout_cards.lua"
     },
     {
@@ -274,8 +274,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_localization_core.lua",
-      "bytes": 68778,
-      "sha256": "b9a24ab38561735b62c2f341eda9029c6f519ff998d18fa2c5e38f08efcfcb5d",
+      "bytes": 69497,
+      "sha256": "e36455e983e0115a87d53dcc39f24ab4fa13061b848e85f9961c538bdd4cff08",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_localization_core.lua"
     },
     {
@@ -286,8 +286,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_localization_zh_cn.lua",
-      "bytes": 89303,
-      "sha256": "97f99b7075d78428da762c8104ea8a487dbe96f46e610b6b3485c8063812930b",
+      "bytes": 90042,
+      "sha256": "69b14e7e4017de2d19c51717444b42c678b3c48e77c174f2293633e0a8ff5250",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_localization_zh_cn.lua"
     },
     {
@@ -346,8 +346,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_runtime.lua",
-      "bytes": 49878,
-      "sha256": "0ef20ed3a5e3cd1e3b00c017e52a911bdd8756872579eb1749494d08e9079a1b",
+      "bytes": 51502,
+      "sha256": "32aceee598ab03c8909dfad3a85fbadf8831d2580e8ea45bc528ef3a8f04ac65",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_runtime.lua"
     },
     {
@@ -484,8 +484,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/auto_crafter/darktide/hud_element.lua",
-      "bytes": 3789,
-      "sha256": "b577567c5565df05f68a53b660ecbfd4d053ef2fc1f8b8f547a3f5aae28a5871",
+      "bytes": 4083,
+      "sha256": "77a3a18521356a04aae3eb6008acb70491a42d82760cb2ffbb3752798f2be4fc",
       "source_path": "scripts/mods/BetterInventory/auto_crafter/darktide/hud_element.lua"
     },
     {
@@ -502,8 +502,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/auto_crafter/darktide/view_status_overlay.lua",
-      "bytes": 6329,
-      "sha256": "a684b0e1e9e748cdfdcfbaf35446ee577c286eda9d745453a6a76bd14fd9ff69",
+      "bytes": 7631,
+      "sha256": "eb928861487caa25deb9bde725960352bada7399fef341649cbaedf0ddf399af",
       "source_path": "scripts/mods/BetterInventory/auto_crafter/darktide/view_status_overlay.lua"
     },
     {
@@ -573,6 +573,6 @@
       "source_path": "scripts/mods/BetterInventory/auto_crafter/games_lantern/transport_wine.lua"
     }
   ],
-  "runtime_tree_sha256": "80efffc54ee07941fa676ec90d288ea6df64435a01554d3cf219575af56c369a",
-  "version": "3.9.0"
+  "runtime_tree_sha256": "33306df48de0b775cdfd5f7401fd2bdf067fcf6a2ac7d31cc13cba110fafb903",
+  "version": "3.9.3"
 }

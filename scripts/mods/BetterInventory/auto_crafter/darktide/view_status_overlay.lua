@@ -84,6 +84,37 @@ local function horizontal_offset(view)
 	return 0
 end
 
+local function call_method(object, method, ...)
+	return object[method](object, ...)
+end
+
+-- Tab hosts (e.g. the Armoury Exchange under Brunt's Armoury) are views too and
+-- may match supported_view; prefer the top view so the status shows once.
+-- Unknown UI state keeps the old behaviour of drawing. A top view whose draw
+-- isn't hooked (class() copied BaseView.draw before BI loaded) never draws,
+-- so a covered view may still draw once the top view has been silent briefly.
+local TOP_VIEW_SILENCE_SECONDS = 0.25
+local last_top_view_draw_t
+
+local function top_view_drew_recently(t)
+	return type(t) == "number" and type(last_top_view_draw_t) == "number"
+		and t >= last_top_view_draw_t and t - last_top_view_draw_t < TOP_VIEW_SILENCE_SECONDS
+end
+
+local function is_top_view(view)
+	local managers = rawget(_G, "Managers")
+	local ui = managers and managers.ui
+	local ok, name = pcall(call_method, ui, "active_top_view")
+
+	if not ok or name == nil then
+		return true
+	end
+
+	local instance_ok, top = pcall(call_method, ui, "view_instance", name)
+
+	return not instance_ok or top == nil or rawequal(top, view)
+end
+
 local function active_bridge()
 	local bridge = rawget(_G, "AutoCrafterHelperHudState")
 
@@ -94,11 +125,17 @@ local function active_bridge()
 	return bridge
 end
 
-local function status_presentation(view, bridge)
+local function status_presentation(view, bridge, t)
 	-- The post-draw hooks also see unrelated native views. Check the cached HUD
 	-- gate before reading class names so the disabled/settled path performs no
 	-- view classification or presentation work.
 	if not bridge or not supported_view(view) then
+		return
+	end
+
+	local top = is_top_view(view)
+
+	if not top and top_view_drew_recently(t) then
 		return
 	end
 
@@ -113,12 +150,12 @@ local function status_presentation(view, bridge)
 	local text, line_count, revision = bridge.presentation()
 
 	if type(text) == "string" and text ~= "" then
-		return text, tonumber(line_count) or 0, revision
+		return text, tonumber(line_count) or 0, revision, top
 	end
 end
 
 local function draw_status_overlay(view, dt, t, input_service, layer, bridge)
-	local text, line_count, revision = status_presentation(view, bridge)
+	local text, line_count, revision, top = status_presentation(view, bridge, t)
 	local ui_renderer = view and (view._ui_default_renderer or view._ui_renderer)
 
 	if not text or not ui_renderer or not view._ui_scenegraph or not view._render_settings then
@@ -153,6 +190,11 @@ local function draw_status_overlay(view, dt, t, input_service, layer, bridge)
 	UIWidget.draw(widget, ui_renderer)
 	UIRenderer.end_pass(ui_renderer)
 	render_settings.start_layer = previous_layer
+	bridge.view_overlay_drawn = true
+
+	if top then
+		last_top_view_draw_t = t
+	end
 
 	return true
 end

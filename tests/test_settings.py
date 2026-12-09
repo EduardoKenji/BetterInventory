@@ -3183,7 +3183,7 @@ def main() -> None:
     defaults = {}
     setting_ids = set()
 
-    assert data.version == "3.9.0"
+    assert data.version == "3.9.3"
 
     gradient_name = localization["mod_name"]["en"]
     assert gradient_name.startswith("{#color(174,239,105)}B")
@@ -3657,7 +3657,8 @@ def main() -> None:
     assert top_level_ids[enhanced_descriptions_index - 3] == "quick_look_card_integration_group"
     assert top_level_ids[enhanced_descriptions_index + 1] == "myfavorites_integration_group"
     assert top_level_ids[enhanced_descriptions_index + 2] == "lantern_integration_group"
-    assert top_level_ids[enhanced_descriptions_index + 3] == "card_content_group"
+    assert top_level_ids[enhanced_descriptions_index + 3] == "accurate_curio_names_integration_group"
+    assert top_level_ids[enhanced_descriptions_index + 4] == "card_content_group"
 
     god_stat_checker_group = next(
         data.options.widgets[index]

@@ -361,6 +361,65 @@ local function resolved_trait_data(entry, include_textures, include_perk_rank, i
 	return data
 end
 
+local function join_generated_curio_name(primary_name, perk_labels)
+	if not primary_name or primary_name == "" then
+		return nil
+	end
+
+	if not perk_labels then
+		return primary_name
+	end
+
+	local suffix = table.concat(perk_labels, ", ")
+
+	return "(" .. primary_name .. ")" .. (suffix ~= "" and " " .. suffix or "")
+end
+
+local function normalized_curio_compression(compression_mode)
+	-- Accept the retired checkbox values during the one-time settings migration
+	-- and when hot-reloading from an older options schema.
+	if compression_mode == true then
+		return "compression"
+	elseif compression_mode == false then
+		return "none"
+	end
+
+	return compression_mode
+end
+
+-- Same name the Curio card would get for `name_format`, for places without a
+-- card (the "Added to Wargear" notification). nil keeps the caller's name.
+Cards.generated_curio_name = function(mod, item, name_format)
+	if name_format ~= "primary" and name_format ~= "primary_and_perks" or is_weapon(item) or not is_curio(item) then
+		return nil
+	end
+
+	local compression_mode = normalized_curio_compression(setting(mod, "curio_stat_compression", "heavy"))
+	local simplify_curio_stats = setting(mod, "simplify_curio_primary_stat_text", true)
+	local primary_data = resolved_trait_data(item.traits and item.traits[1], false)
+
+	if not primary_data then
+		return nil
+	end
+
+	local primary_name = compact_curio_primary_name(mod, primary_data, compression_mode, simplify_curio_stats)
+	primary_name = leading_plus_sign_description(primary_name, setting(mod, "remove_curio_stat_plus_signs", false))
+
+	local perk_labels = name_format == "primary_and_perks" and {} or nil
+	local perks = item.perks
+
+	for i = 1, perk_labels and math.min(3, perks and #perks or 0) or 0 do
+		local perk_data = resolved_trait_data(perks[i], false)
+		local label = perk_data and curio_name_label(mod, perk_data, compression_mode)
+
+		if label and label ~= "" then
+			perk_labels[#perk_labels + 1] = label
+		end
+	end
+
+	return join_generated_curio_name(primary_name, perk_labels)
+end
+
 local function populate_card_content(mod, widget, element, blessing_display_mode, show_weapon_perks, weapon_perk_compression, compression_mode, simplify_curio_stats, show_weapon_modifiers, show_blessing_text_icons, curio_display_profile, curio_name_format, configuration)
 	local content = widget and widget.content
 
@@ -518,19 +577,7 @@ local function populate_card_content(mod, widget, element, blessing_display_mode
 		end
 	end
 
-	local generated_name
-
-	if generated_primary_name and generated_primary_name ~= "" then
-		if generated_perk_labels then
-			local suffix = table.concat(generated_perk_labels, ", ")
-
-			generated_name = "(" .. generated_primary_name .. ")" .. (suffix ~= "" and " " .. suffix or "")
-		else
-			generated_name = generated_primary_name
-		end
-	end
-
-	set_generated_curio_name(mod, content, generated_name)
+	set_generated_curio_name(mod, content, join_generated_curio_name(generated_primary_name, generated_perk_labels))
 end
 
 local function configure_text_pass(pass, options)
@@ -1938,13 +1985,7 @@ local function configure_card_content(mod, item_blueprint, configuration)
 		end
 	end
 
-	-- Accept the retired checkbox values during the one-time settings migration
-	-- and when hot-reloading from an older options schema.
-	if compression_mode == true then
-		compression_mode = "compression"
-	elseif compression_mode == false then
-		compression_mode = "none"
-	end
+	compression_mode = normalized_curio_compression(compression_mode)
 
 	if original_init then
 		item_blueprint.init = function(parent, widget, element, callback_name, secondary_callback_name, ui_renderer, double_click_callback, template)

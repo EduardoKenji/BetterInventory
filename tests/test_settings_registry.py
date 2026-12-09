@@ -150,7 +150,7 @@ def main() -> None:
     assert registry.is_visible("enable_grid_layout", lua.table_from({"dependencies_enabled": True})) is True
     manifest = registry.metadata_manifest()
     assert len(manifest) == count
-    assert manifest[1].setting_id == "additional_views_group"
+    assert manifest[1].setting_id == "accurate_curio_names_integration_group"
     audit = registry.audit(localization)
     assert audit.active_count == count
     assert len(audit.duplicate_ids) == 0

@@ -96,6 +96,13 @@ def main():
         mode, revision = "hub", 3
         Hud.update(h)
         assert(h._visible)
+        -- The in-view overlay drew this frame: the hub HUD hides once, then returns.
+        AutoCrafterHelperHudState.view_overlay_drawn = true
+        Hud.update(h)
+        assert(not h._visible and AutoCrafterHelperHudState.view_overlay_drawn == false)
+        revision = 4
+        Hud.update(h)
+        assert(h._visible)
     """)
     print("Clipboard host and real HUD lifecycle boundaries passed.")
 

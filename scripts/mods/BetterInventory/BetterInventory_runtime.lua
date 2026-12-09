@@ -1142,6 +1142,10 @@ if ensure_class_method(MarksVendorView, "on_enter") then
 	end)
 end
 
+local function destroy_ui_widget(ui_renderer, widget)
+	return require("scripts/managers/ui/ui_widget").destroy(ui_renderer, widget)
+end
+
 local function normalize_global_store_widgets(item_grid)
 	local portrait_size = 34
 
@@ -1311,10 +1315,26 @@ mod:hook(ViewElementGrid, "present_grid_layout", function(func, item_grid, layou
 	local rebuild_cards = RuntimeLifecycle.prepare_grid_generation(item_grid, layout)
 
 	if configuration.global_store then
-		FeatureDomains.global_store.retire_grid_generation(item_grid, layout, Managers.ui)
+		FeatureDomains.global_store.retire_grid_generation(item_grid, layout, Managers.ui, destroy_ui_widget)
 	end
 
 	Layout.configure_grid(mod, item_grid)
+
+	if configuration.global_store and type(callback_arguments[5]) == "function" then
+		local on_present_callback = callback_arguments[5]
+
+		-- Native presentation may be deferred to the grid's next update, so release right
+		-- before GlobalStore's callback re-handles portraits, not at hook time.
+		callback_arguments[5] = function(...)
+			FeatureDomains.global_store.release_portrait_materials(item_grid, destroy_ui_widget)
+
+			local callback_results = pack_values(on_present_callback(...))
+
+			normalize_global_store_widgets(item_grid)
+
+			return unpack_values(callback_results, 1, callback_results.n)
+		end
+	end
 
 	if not rebuild_cards then
 		local after_present = configuration.global_store and normalize_global_store_widgets
@@ -1329,18 +1349,6 @@ mod:hook(ViewElementGrid, "present_grid_layout", function(func, item_grid, layou
 
 	Layout.configure_item_blueprint(mod, local_item_blueprint, grid_size[1], configuration)
 	RuntimeLifecycle.mark_managed_grid(item_grid)
-
-	if configuration.global_store and type(callback_arguments[5]) == "function" then
-		local on_present_callback = callback_arguments[5]
-
-		callback_arguments[5] = function(...)
-			local callback_results = pack_values(on_present_callback(...))
-
-			normalize_global_store_widgets(item_grid)
-
-			return unpack_values(callback_results, 1, callback_results.n)
-		end
-	end
 
 	local results = pack_values(func(item_grid, layout, local_blueprints, unpack_values(callback_arguments, 1, callback_arguments.n)))
 
@@ -1364,6 +1372,30 @@ mod:hook(ViewElementGrid, "_update_window_size", function(func, item_grid, ...)
 
 	return unpack_values(results, 1, results.n)
 end)
+
+-- "Added to Wargear": optionally title Curios like their cards, as Accurate
+-- Curio Names did by renaming Curios everywhere. Only that first line changes;
+-- "Original name" leaves the game's (or Accurate Curio Names') title alone.
+local NotificationFeed = optional_require("scripts/ui/constant_elements/elements/notification_feed/constant_element_notification_feed")
+
+if ensure_class_method(NotificationFeed, "_generate_notification_data") then
+	mod:hook(NotificationFeed, "_generate_notification_data", function(func, feed, message_type, data, ...)
+		local notification_data = func(feed, message_type, data, ...)
+		local name_format = message_type == "item_granted" and (mod:get("curio_notification_name_format") or "original")
+
+		if name_format and name_format ~= "original" and type(data) == "table" and type(notification_data) == "table" then
+			local item = data.reason and data.item or data
+			local title = type(notification_data.texts) == "table" and notification_data.texts[1]
+			local ok, name = pcall(Layout.generated_curio_name, mod, item, name_format)
+
+			if type(title) == "table" and ok and type(name) == "string" then
+				title.display_name = name
+			end
+		end
+
+		return notification_data
+	end)
+end
 end
 
 return Runtime

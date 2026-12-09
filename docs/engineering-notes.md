@@ -228,6 +228,36 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
   - `ViewElementGrid.present_grid_layout`: BI, GSC.
   - `InventoryView.update`: BI, wkc, GSC.
   - `CreditsVendorView` and `MarksVendorView.present_grid_layout`: BI, GlobalStore.
+- **Auto Crafter status shown twice (found 2026-12-09):** tab child views
+  (Brunt's `CreditsGoodsVendorView`) are real views opened on top of their host
+  (`TabbedMenuViewBase` → `Managers.ui:open_view`), and the host
+  (`CreditsVendorBackgroundView`) matches the overlay's "Vendor" filter. Whether
+  its draw reaches BI's post-draw hook depends on `class()` copy timing (it
+  inherits `VendorInteractionViewBase.draw`), so the overlay gates on
+  `Managers.ui:active_top_view()`. The HUD element (`in_hub_view` group) also
+  draws under views; it hides for a frame after the overlay sets
+  `bridge.view_overlay_drawn`.
+- **GlobalStore portrait renderer mismatch (found 2026-12-08):** GlobalStore's
+  `cb_unset_player_icon` calls `UIWidget.set_visible(widget, view._ui_renderer, false)`,
+  but grid cards are drawn by `ViewElementGrid._ui_resource_renderer` (named
+  `ViewElementGrid_<addr>`). So unloading a portrait while the grid gui lives
+  leaks the card material, still bound to the portrait atlas; the atlas is
+  destroyed 1 s later (`RenderTargetAtlasGenerator`, delay 1) and Darktide
+  1.14.0 crashes with "Trying to destroy RenderResource ... still in use".
+  BI's tab retire therefore runs `UIWidget.destroy(grid renderer, widget)` before
+  unloading. On view close it's harmless: the grid gui is destroyed in the same call,
+  before the atlas timer fires. The
+  refcount crash is likely a 1.14.0 engine check (scripts didn't change; inferred).
+  Second path (2026-12-09): `ViewElementGrid._on_present_grid_layout_changed`
+  reuses widgets when every entry_id already exists (rare for vendors: their
+  layouts and GlobalStore's `_add_external_layout` add a fresh spacer without an
+  entry_id, forcing a rebuild; BI search reorders use `update_grid_layout`), and
+  `present_grid_layout` defers to the grid's next update when the grid is drawn. GlobalStore's
+  on-present callback still runs `update_portrait` on the reused cards (unload via
+  the wrong renderer, then reload). BI wraps that callback on both paths and runs
+  `release_portrait_materials` first. Atlas slots are allocated lazily per render
+  request (`RenderTargetIconGeneratorBase._handle_request`), so an atlas whose
+  profiles each lose their last reference is emptied and destroyed 1 s later.
 - **MaxStatMark:** subclass hooks on `_present_layout_by_slot_filter` are
   handled by BI's forwarders, as long as BI loads first.
 - **Cosmetic only:** Alf's RGB widget merges BI's `*_r/_g/_b` sliders into one

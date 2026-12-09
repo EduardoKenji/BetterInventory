@@ -4398,6 +4398,58 @@ def main() -> None:
     )
     assert globals_.master_item_lookup_count == 4
 
+    # "Added to Wargear" popup (Accurate Curio Names integration): the real
+    # runtime hook titles a granted Curio like its card, and nothing else.
+    runtime_path = PROJECT_ROOT / "scripts" / "mods" / "BetterInventory" / "BetterInventory_runtime.lua"
+    runtime_source = runtime_path.read_text(encoding="utf-8")
+    hook_start = runtime_source.index("local NotificationFeed = optional_require(")
+    notification_hook = runtime_source[hook_start : runtime_source.index("\nend\n\nreturn Runtime")]
+    # Free names in the block resolve to these globals; padding keeps the real
+    # line numbers so coverage is attributed to the runtime module.
+    globals_.TestNotificationLayout = layout
+    lua.execute(
+        """
+        saved_global_mod, saved_global_layout = mod, Layout
+        mod = setmetatable({hook = function(_, object, method, handler)
+            notification_hook = handler
+        end}, {__index = test_mod})
+        Layout = TestNotificationLayout
+        function optional_require() return {_generate_notification_data = function() end} end
+        function ensure_class_method(class) return type(class) == "table" end
+        """
+    )
+    lua.execute(
+        "\n" * runtime_source[:hook_start].count("\n") + notification_hook,
+        name=str(runtime_path),
+    )
+    lua.execute(
+        """
+        function notify(message_type, data)
+            return notification_hook(function()
+                return {texts = {{display_name = "Wayfarer's Seal"}, {display_name = "Exalted"}}}
+            end, nil, message_type, data)
+        end
+        """
+    )
+    notify = globals_.notify
+    granted = lua.table_from({"item": curio_element.item, "reason": "purchase"})
+    mod.settings.curio_notification_name_format = "original"
+    assert notify("item_granted", curio_element.item).texts[1].display_name == "Wayfarer's Seal"
+    mod.settings.curio_notification_name_format = "primary_and_perks"
+    titled = notify("item_granted", granted)
+    assert titled.texts[1].display_name == "(+19% HP) Stamina Regen, Sprint, Gunners DR"
+    assert titled.texts[2].display_name == "Exalted"
+    mod.settings.curio_notification_name_format = "primary"
+    assert notify("item_granted", curio_element.item).texts[1].display_name == "+19% HP"
+    assert notify("currency", curio_element.item).texts[1].display_name == "Wayfarer's Seal"
+    weapon = lua.table_from({"item_type": "WEAPON_MELEE"})
+    assert notify("item_granted", weapon).texts[1].display_name == "Wayfarer's Seal"
+    assert layout.generated_curio_name(mod, curio_element.item, "original") is None
+    mod.settings.curio_notification_name_format = None
+    lua.execute(
+        "mod, Layout, optional_require, ensure_class_method = saved_global_mod, saved_global_layout, nil, nil"
+    )
+
     mod.settings.remove_curio_stat_plus_signs = True
     generated_summary_blueprint.update_data(
         None, generated_summary_widget, curio_element

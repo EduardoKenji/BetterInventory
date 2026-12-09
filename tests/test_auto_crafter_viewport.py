@@ -211,6 +211,31 @@ def main() -> None:
     runtime_globals.safe_hooks[5].handler(brunt_view, 0.016, 1, None, 10)
     assert runtime_globals.widget_draw_calls == 4
     assert brunt_view._auto_crafter_status_overlay.offset[1] == 360
+    # A drawn overlay tells the hub HUD element to step aside (no double status).
+    assert runtime_globals.AutoCrafterHelperHudState.view_overlay_drawn is True
+    # The Armoury Exchange tab host stays open under Brunt's view; only the top
+    # view may draw, otherwise the status appears twice (Nexus: Level12Lobster).
+    runtime_globals.top_brunt_view = brunt_view
+    overlay_runtime.execute(
+        r"""
+        Managers = { ui = {
+            active_top_view = function() return "credits_goods_vendor_view" end,
+            view_instance = function(_, name)
+                return name == "credits_goods_vendor_view" and top_brunt_view or nil
+            end,
+        } }
+        """
+    )
+    background_view = overlay_runtime.table_from({"__class_name": "CreditsVendorBackgroundView", "_ui_renderer": {}, "_ui_scenegraph": {}, "_render_settings": {"start_layer": 3}})
+    runtime_globals.safe_hooks[4].handler(background_view, 0.016, 1, None, 10)
+    assert runtime_globals.widget_draw_calls == 4
+    runtime_globals.safe_hooks[5].handler(brunt_view, 0.016, 1, None, 10)
+    assert runtime_globals.widget_draw_calls == 5
+    # A top view whose draw never reaches the hook must not hide the status:
+    # once it has been silent briefly, the covered view draws it.
+    runtime_globals.safe_hooks[4].handler(background_view, 0.016, 2, None, 10)
+    assert runtime_globals.widget_draw_calls == 6
+    overlay_runtime.execute("Managers = nil")
 
     # Inactive HUD state is the first post-draw gate. It must not inspect even
     # a hostile/partial third-party view shape or attempt presentation work.
@@ -227,7 +252,7 @@ def main() -> None:
     runtime_globals.safe_hooks[1].handler(
         runtime_globals.disabled_overlay_view, 0.016, 1, None, 10
     )
-    assert runtime_globals.widget_draw_calls == 4
+    assert runtime_globals.widget_draw_calls == 6
 
     print("Auto Crafter viewport resolution matrix tests passed.")
 

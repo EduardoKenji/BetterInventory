@@ -9,7 +9,7 @@ large inventories easier to use, with optional purchasing and crafting tools.
 [Download on Nexus Mods](https://www.nexusmods.com/warhammer40kdarktide/mods/1144)
 · [User guide](docs/user-guide.md) · [Changelog](CHANGELOG.md)
 
-> Development version: **v3.9.0**. The changelog marks this version unreleased;
+> Development version: **v3.9.3**. The changelog marks this version unreleased;
 > live-game acceptance for the recent automation and audit fixes remains pending.
 > See the [Darktide 1.14.0 compatibility audit](docs/v3.9.0-darktide-1.14.0-audit.md),
 > [Darktide 1.13.4 compatibility audit](docs/v3.8.0-darktide-1.13.4-audit.md),
@@ -101,6 +101,7 @@ These integrations activate when their corresponding mod is present and enabled.
 | Name It | Item-name import and synchronization |
 | God Stat Checker / Red Weapons at Home | Background-owner choice / one-time custom-tier settings import |
 | Lantern of the Omnissiah | Recommendations in the options panel |
+| Accurate Curio Names | Optional Curio title by stats in the "Added to Wargear" popup (works without the mod too); Original name keeps its name |
 | Quick Level Mastery | Shared mutation guard and Acquire/Sacrifice layout compatibility |
 | Hub Hotkey Menus | Auto Crafter in its live Psykanium Brunt view |
 | Visible Equipment | Cosmetics placement widgets alongside Loadout cards |

@@ -302,9 +302,52 @@ end
 -- but unloads it only when the final Credits/Marks vendor view is destroyed.
 -- Category switches destroy the card widgets first, losing those IDs while
 -- their callbacks retain the old widgets. Retire only the outgoing generation,
--- immediately before Darktide's own destructive presentation, and leave
--- in-place search reorders untouched.
-Domains.global_store.retire_grid_generation = function(item_grid, layout, ui_manager)
+-- immediately before Darktide's own destructive presentation; in-place
+-- re-presents are covered by release_portrait_materials below.
+--
+-- GlobalStore's unload callback releases the portrait material through the
+-- vendor view's renderer, but grid cards are drawn by the grid's own resource
+-- renderer. Unloading first would leave that material alive in the grid gui,
+-- still bound to the portrait atlas, and Darktide 1.14.0 crashes when the
+-- atlas is destroyed a second later. So destroy each outgoing card's materials
+-- through the grid's renderer (what native teardown does next anyway) before
+-- unloading; without that renderer, keep the old behaviour of not unloading.
+local function grid_card_renderer(item_grid)
+	if item_grid._no_resource_rendering then
+		local parent = item_grid._parent
+		return parent and type(parent.ui_renderer) == "function" and parent:ui_renderer() or nil
+	end
+
+	return item_grid._ui_resource_renderer
+end
+
+-- In-place re-presents (same entry IDs) keep the card widgets, and GlobalStore's
+-- on-present callback then reloads each portrait itself, unloading through the
+-- wrong renderer as above. Run immediately before that callback: drop the
+-- portrait-holding cards' materials through the grid renderer so nothing in the
+-- grid gui stays bound to an atlas GlobalStore may free. Draw recreates them.
+Domains.global_store.release_portrait_materials = function(item_grid, destroy_widget)
+	local renderer = type(item_grid) == "table" and grid_card_renderer(item_grid)
+	local widgets = renderer and (item_grid._all_grid_widgets or item_grid._grid_widgets)
+	local released = 0
+
+	if type(destroy_widget) ~= "function" then
+		return 0
+	end
+
+	for index = 1, #(widgets or {}) do
+		local widget = widgets[index]
+		local content = widget and widget.content
+
+		if content and content.portrait_load_id ~= nil and pcall(destroy_widget, renderer, widget) then
+			released = released + 1
+		end
+	end
+
+	return released
+end
+
+Domains.global_store.retire_grid_generation = function(item_grid, layout, ui_manager, destroy_widget)
 	if not Domains.global_store.grid_rebuild_required(item_grid, layout) then
 		return 0, false
 	end
@@ -312,14 +355,15 @@ Domains.global_store.retire_grid_generation = function(item_grid, layout, ui_man
 	local widgets = item_grid._all_grid_widgets or item_grid._grid_widgets
 	local unload_portrait = ui_manager and ui_manager.unload_profile_portrait
 	local released = 0
+	local renderer = grid_card_renderer(item_grid)
 
-	if type(unload_portrait) == "function" then
+	if type(unload_portrait) == "function" and type(destroy_widget) == "function" and renderer then
 		for index = 1, #(widgets or {}) do
 			local widget = widgets[index]
 			local content = widget and widget.content
 			local load_id = content and content.portrait_load_id
 
-			if load_id ~= nil then
+			if load_id ~= nil and pcall(destroy_widget, renderer, widget) then
 				-- Clear ownership before invoking the external manager. Its unload
 				-- callback may synchronously revisit the widget.
 				content.portrait_load_id = nil

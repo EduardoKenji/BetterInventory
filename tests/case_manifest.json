@@ -80,7 +80,7 @@
   ],
   "test_auto_crafter_viewport.py": [
     {"name": "panel_and_hud_resolution_matrix", "risk": "high", "start_line": 14, "end_line": 74},
-    {"name": "post_draw_overlay_cpu_ownership", "risk": "high", "start_line": 76, "end_line": 232}
+    {"name": "post_draw_overlay_cpu_ownership", "risk": "high", "start_line": 76, "end_line": 257}
   ],
   "test_auto_crafter_backend.py": [
     {"name": "complete_authoritative_inventory_summary", "risk": "critical", "start_line": 16, "end_line": 140},
@@ -260,7 +260,8 @@
     {"name": "panel_composition", "risk": "high", "start_line": 125, "end_line": 129},
     {"name": "vendor_action_row_compatibility", "risk": "high", "start_line": 131, "end_line": 216},
     {"name": "global_store_owner_footer_normalization", "risk": "high", "start_line": 218, "end_line": 269},
-    {"name": "global_store_tab_generation_retirement", "risk": "critical", "start_line": 271, "end_line": 367}
+    {"name": "global_store_tab_generation_retirement", "risk": "critical", "start_line": 271, "end_line": 412},
+    {"name": "global_store_inplace_portrait_material_release", "risk": "critical", "start_line": 414, "end_line": 443}
   ],
   "test_features.py": [
     {"name": "panel_focus_allocation_guard", "risk": "medium", "start_line": 122, "end_line": 123},
@@ -287,10 +288,10 @@
     {"name": "card_geometry", "risk": "high", "start_line": 617, "end_line": 1542},
     {"name": "weapon_modifier_data_only_resolution", "risk": "critical", "start_line": 1543, "end_line": 2016},
     {"name": "content_and_resource_ownership", "risk": "high", "start_line": 2017, "end_line": 3244},
-    {"name": "integration_boundaries", "risk": "medium", "start_line": 3245, "end_line": 5737},
-    {"name": "overview_rarity_modes_geometry_and_item_rebind", "risk": "high", "start_line": 5738, "end_line": 6014},
-    {"name": "blessing_wrap_height_and_cruncher_rebind", "risk": "high", "start_line": 6015, "end_line": 6066},
-    {"name": "native_global_store_card_geometry", "risk": "critical", "start_line": 6067, "end_line": 6152}
+    {"name": "integration_boundaries", "risk": "medium", "start_line": 3245, "end_line": 5833},
+    {"name": "overview_rarity_modes_geometry_and_item_rebind", "risk": "high", "start_line": 5834, "end_line": 6110},
+    {"name": "blessing_wrap_height_and_cruncher_rebind", "risk": "high", "start_line": 6111, "end_line": 6162},
+    {"name": "native_global_store_card_geometry", "risk": "critical", "start_line": 6163, "end_line": 6204}
   ],
   "test_operation_arbiter.py": [
     {"name": "manual_automatic_exclusion", "risk": "critical", "start_line": 20, "end_line": 34},
@@ -310,7 +311,7 @@
     {"name": "character_overview_transition_retirement", "risk": "critical", "start_line": 641, "end_line": 676},
     {"name": "character_overview_refresh", "risk": "high", "start_line": 677, "end_line": 1912},
     {"name": "localization_contract", "risk": "medium", "start_line": 1913, "end_line": 3187},
-    {"name": "defaults_and_bootstrap_contract", "risk": "high", "start_line": 3188, "end_line": 4239}
+    {"name": "defaults_and_bootstrap_contract", "risk": "high", "start_line": 3188, "end_line": 4240}
   ],
   "test_settings_registry.py": [
     {"name": "duplicate_detection", "risk": "high", "start_line": 63, "end_line": 123},
@@ -336,7 +337,7 @@
     {"name": "queue_stop_polling_preserves_busy_guards_without_snapshots", "risk": "critical", "start_line": 102, "end_line": 147}
   ],
   "test_auto_crafter_host_boundaries.py": [
-    {"name": "clipboard_fallback_and_hud_lifecycle", "risk": "high", "start_line": 1, "end_line": 104}
+    {"name": "clipboard_fallback_and_hud_lifecycle", "risk": "high", "start_line": 1, "end_line": 111}
   ],
   "test_coverage_reporting.py": [
     {"name": "recursive_paths_no_basename_aliasing_or_silent_omissions", "risk": "critical", "start_line": 1, "end_line": 41}

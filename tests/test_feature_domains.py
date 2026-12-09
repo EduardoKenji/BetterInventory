@@ -282,11 +282,27 @@ def main() -> None:
             portrait_unloads = portrait_unloads + 1
         end
 
+        -- Model GlobalStore's unload callback: it releases the portrait
+        -- material through the vendor view's renderer, so a material still
+        -- owned by the grid renderer would stay bound to the destroyed atlas.
+        leaked_materials = 0
+        grid_renderer = {name = "grid"}
+        destroyed_with = {}
+
         portrait_manager = {
             unload_profile_portrait = function(_, load_id)
+                local widget = portrait_resources[load_id]
+                if widget and widget.material then
+                    leaked_materials = leaked_materials + 1
+                end
                 unload_portrait(load_id)
             end
         }
+
+        function destroy_widget(renderer, widget)
+            destroyed_with[#destroyed_with + 1] = renderer
+            widget.material = nil
+        end
 
         function install_portrait_generation(grid, generation, count)
             local widgets = {}
@@ -295,7 +311,7 @@ def main() -> None:
 
             for index = 1, count do
                 local load_id = tostring(generation) .. ":" .. tostring(index)
-                local widget = {content = {portrait_load_id = load_id}}
+                local widget = {content = {portrait_load_id = load_id}, material = true}
                 local entry_id = "entry:" .. tostring(generation) .. ":" .. tostring(index)
 
                 widgets[index] = widget
@@ -306,6 +322,7 @@ def main() -> None:
             end
 
             grid._all_grid_widgets = widgets
+            grid._ui_resource_renderer = grid_renderer
             grid._widgets_by_entry_id = widget_map
             grid._grid_layout = layout
             grid._better_inventory_myfavorites_active = true
@@ -337,7 +354,10 @@ def main() -> None:
         global_grid, global_grid._grid_layout
     ) is False
     assert global_store.retire_grid_generation(
-        global_grid, global_grid._grid_layout, lua.globals().portrait_manager
+        global_grid,
+        global_grid._grid_layout,
+        lua.globals().portrait_manager,
+        lua.globals().destroy_widget,
     ) == (0, False)
 
     for generation in range(2, 42):
@@ -345,7 +365,10 @@ def main() -> None:
             {1: lua.table_from({"entry_id": f"new:{generation}"})}
         )
         released, rebuilding = global_store.retire_grid_generation(
-            global_grid, incoming, lua.globals().portrait_manager
+            global_grid,
+            incoming,
+            lua.globals().portrait_manager,
+            lua.globals().destroy_widget,
         )
         assert rebuilding is True
         assert released == 150
@@ -354,6 +377,28 @@ def main() -> None:
         assert lua.globals().resource_count() == 150
 
     assert lua.globals().portrait_unloads == 40 * 150
+    # Every card's material went through the grid renderer before its unload.
+    assert lua.globals().leaked_materials == 0
+    assert lua.eval(
+        "(function() for _, r in ipairs(destroyed_with) do"
+        " if r ~= grid_renderer then return -1 end end"
+        " return #destroyed_with end)()"
+    ) == 40 * 150
+
+    # Without a widget destroyer or grid renderer, portraits are not unloaded
+    # (GlobalStore's own view-destroy fallback still releases them).
+    before = lua.globals().portrait_unloads
+    lua.globals().install_portrait_generation(global_grid, 99, 3)
+    unseen = lua.table_from({1: lua.table_from({"entry_id": "unseen:99"})})
+    assert global_store.retire_grid_generation(
+        global_grid, unseen, lua.globals().portrait_manager
+    ) == (0, True)
+    global_grid._ui_resource_renderer = None
+    assert global_store.retire_grid_generation(
+        global_grid, unseen, lua.globals().portrait_manager, lua.globals().destroy_widget
+    ) == (0, True)
+    assert lua.globals().portrait_unloads == before
+    assert lua.globals().leaked_materials == 0
     assert global_store.grid_rebuild_required(global_grid, None) is False
     assert global_store.retire_grid_generation(global_grid, lua.table(), None) == (
         0,
@@ -365,6 +410,37 @@ def main() -> None:
     assert global_store.retire_grid_generation(
         global_grid, missing_unloader_layout, None
     ) == (0, True)
+
+    # In-place re-present (same entry IDs): GlobalStore reloads portraits on the
+    # reused cards itself, so their materials must leave the grid renderer first.
+    lua.globals().install_portrait_generation(global_grid, 100, 4)
+    global_grid._all_grid_widgets[4].content.portrait_load_id = None
+    lua.execute("destroyed_with = {}")
+    assert global_store.release_portrait_materials(
+        global_grid, lua.globals().destroy_widget
+    ) == 3
+    assert lua.eval(
+        "(function() for _, r in ipairs(destroyed_with) do"
+        " if r ~= grid_renderer then return -1 end end"
+        " return #destroyed_with end)()"
+    ) == 3
+    assert global_grid._all_grid_widgets[1].material is None
+    assert global_grid._all_grid_widgets[4].material is True
+    # Ownership stays with GlobalStore: nothing unloaded, IDs kept.
+    assert global_grid._all_grid_widgets[1].content.portrait_load_id == "100:1"
+    # No-resource-rendering grids draw through the parent view's renderer.
+    lua.execute(
+        "parent_renderer = {}; release_grid = {_no_resource_rendering = true,"
+        " _parent = {ui_renderer = function() return parent_renderer end},"
+        " _grid_widgets = {{content = {portrait_load_id = 'p'}, material = true}}}"
+        "; destroyed_with = {}"
+    )
+    assert global_store.release_portrait_materials(
+        lua.globals().release_grid, lua.globals().destroy_widget
+    ) == 1
+    assert lua.eval("destroyed_with[1] == parent_renderer") is True
+    assert global_store.release_portrait_materials(lua.globals().release_grid, None) == 0
+    assert global_store.release_portrait_materials(None, lua.globals().destroy_widget) == 0
 
     print("BetterInventory feature-domain boundary tests passed.")
 
