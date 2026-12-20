@@ -8,6 +8,16 @@ Works through the open Nexus reports on 3.9.5. Each fix has a regression test th
 - **Curio Buyer: an idle buyer recovers when the Armoury refresh is late.** When Darktide's servers took more than about a minute to publish a new hourly store (or operatives' stores disagreed about the refresh time), the buyer gave up silently and did nothing more until you re-entered the hub or Operative Selection. It now shows "could not finish" and tries again after the next hourly refresh. Since 3.9.0. The opposite case is fixed too: when the scan after a refresh kept failing for another reason, such as a server error, an idle buyer asked the Armoury again every few seconds and repeated the "could not finish" notice (35 notices in 10 minutes in a test). It now stops after three attempts and one notice until the next refresh.
 - **"Equipped and favorited items at the top" is now two options**, Equipped items and Favorited items, in Mod Options, the inventory options panel and the Armoury sort panel (Nexus request: L10nheart). Both are on by default. If you had the old option off, both stay off.
 - **Text Search: typing no longer triggers hotkeys** (Nexus request: L10nheart). While the search box is being typed in, `O` no longer changes the sort option, `Z`/`C` no longer switch tabs in the vendor and Hadron views, and other mods' keybinds no longer fire. Ctrl+V into the search box at Brunt's Armoury no longer also starts a Games Lantern import. Typing a custom item name gets the same protection. Everything works again as soon as you leave the box.
+- **Auto Crafter fixes**:
+  - Stop and character changes now also stop a batch of fodder rarity upgrades; up to 29 more upgrades were still sent.
+  - Reopening Brunt's Armoury during a background run no longer stops the run as "selected weapon changed": the run's weapon is selected again.
+  - An exact dump-stat target outside 60-80 (or an at-most target below 60) is refused before buying. Level-500 dump stats are always 60-80, so such a run spent the whole cap.
+  - A closest-fallback or first-weapon result is announced as such, not as a match; the status line shows readable phase names; the HUD wording follows the acquisition mode.
+- **Games Lantern import fixes**:
+  - An unknown mark no longer swaps both perks or both blessings for the first catalogue entries; unresolved traits now stop the job.
+  - A family only matches the same family ("Foe-Rend Mk II Heavy Stubber" no longer resolves to the Twin-Linked Heavy Stubber).
+  - A finished weapon of the same family in another mark, including an equipped one, is skipped instead of crafted again; the notice names its mark.
+  - "Paste the build again" now says to clear the queue first; oversized build cards are refused quickly.
 - **Text Search fixes**:
   - Brunt's Armoury, the Armoury Exchange and Melk now get the full search behaviour; its hooks never reached those three views.
   - With "Hide unmatched", switching tabs or a store refresh while a query was active no longer loses cards until the view is reopened.

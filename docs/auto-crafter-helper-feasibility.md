@@ -509,6 +509,8 @@ Selected Brunt weapon type plus dump-stat key are mandatory inputs. All controls
 | External item-change policy | dropdown | final item exists/planned | `Reconcile compatible changes` (default), `Pause and ask`, or `Stop safely`. |
 | Stop if leaving Morningstar | checkbox (locked on first release) | always | **Enabled and mandatory for first release.** Close dispatch gate on mission/loading/operative-selection transition. |
 
+The request-scheduling option was removed in 4.0.0: requests always run one at a time.
+
 Changing an already owned blessing may technically work without leveling/allocation. Keep the stricter dependency above for first release because it makes the full-auto promise deterministic. A later expert mode may relax it after live tests.
 
 `Allocate mastery points` uses an explicit deterministic policy. At mastery level 20, purchase selected blessing tiers whenever their next valid tier is unlocked, then continue until every valid blessing tier in that weapon family's sticker book is owned and the full available point pool is distributed. Darktide gates Tier II-IV purchases by total mastery points already spent across the tree, so the allocator uses live `tierCosts` and `tierThresholds` and buys deterministic lowest-order prerequisite tiers whenever a selected tier is still locked. Never distribute points randomly. If no legal next tier exists while valid unseen tiers remain, halt before replacing anything.
