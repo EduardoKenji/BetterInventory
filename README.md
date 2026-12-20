@@ -18,8 +18,9 @@ large inventories easier to use, with optional purchasing and crafting tools.
 
 ## Features
 
-- Native single-column cards or configurable two-to-five-column grids, with
-  independent Inventory, Character Overview and supported vendor settings.
+- Native single-column cards or configurable two-to-five-column inventory
+  grids. Supported vendor grids follow the inventory column settings, capped
+  at three columns; Character Overview has its own card controls.
 - Weapon marks, perks, blessings, maximum-potential stats, power and equipped/
   favorite indicators; detailed, primary-stat or title-only Curio profiles.
 - Built-in item names and colours, configurable legendary classification,
@@ -56,8 +57,8 @@ unknown third-party choices remain visible.
 | Character Overview | Detailed melee, ranged and Curio cards with independent controls |
 | Hadron: Entreat | Mirrored Inventory cards, capped at three columns |
 | Requisition Weapons & Curios | Responsive cards, expanded window, prices and sorting |
-| Sire Melk: Limited Time Acquisitions | Configurable responsive weapon/Curio grids and text search |
-| GlobalStore: Armoury and Melk Multi-Operative Supply | Optional responsive cards, operative details and sorting |
+| Sire Melk: Limited Time Acquisitions | Responsive weapon/Curio cards, up to three columns, and text search |
+| GlobalStore: Armoury and Melk Multi-Operative Supply | Optional responsive cards and operative details; sorting in the Armoury only |
 | Brunt's Armoury | Auto Crafter planner, queue and progress HUD; native store-card layout |
 
 Hadron's Sacrifice Weapons selectors, Melk's Mystery Acquisitions and unrelated
@@ -77,7 +78,8 @@ Card display, sorting and search do not spend currency or discard items.
   materials and resumes recorded work in supported hub/operative-selection
   contexts. See [consecration and interruption handling](docs/v3.7.1-curio-consecration.md).
 - Vendor automatic-favorite options default to Off. GlobalStore follows the
-  corresponding vendor's option; Auto Crafter has its own favorite setting.
+  corresponding vendor's option. Auto Crafter has its own favorite setting,
+  **Automatically favorite crafted weapon**, which defaults to On.
 - **Auto Crafter starts only after you start a validated plan.** At Brunt's
   Armoury it can acquire a target weapon, level mastery, set perks/blessings and
   select a final mark. Exact five-stat targets must total 380, with each stat
@@ -90,6 +92,8 @@ Check the configured purchase and crafting options before starting automation.
 ## Optional integrations
 
 These integrations activate when their corresponding mod is present and enabled.
+Quick Look Card weapon modifiers, the Enhanced Descriptions Curio text option and
+Accurate Curio Names titles also work without those mods.
 
 | Mod | Integration |
 | --- | --- |
@@ -112,6 +116,10 @@ These integrations activate when their corresponding mod is present and enabled.
 Do not run alongside Inventory2D or its Bound by Duty compatibility patch;
 they modify overlapping inventory presentation paths.
 
+With MaxStatMark, put `BetterInventory` above `MaxStatMark` in
+`mod_load_order.txt`. Otherwise Text Search misses MaxStatMark's tab and slot
+changes, and BetterInventory logs a warning.
+
 ## Development
 
 From the repository root, with Python, `lupa` and `luaparser` installed:
@@ -123,8 +131,10 @@ powershell -ExecutionPolicy Bypass -File .\tests\verify.ps1
 For behavior results with risk-weighted Lua coverage:
 
 ```powershell
-py -3 .\tests\run_tests.py --timeout-seconds 45 --coverage-output lua-coverage.json
+py -3 .\tests\run_tests.py --timeout-seconds 600 --coverage-output lua-coverage.json
 ```
+
+CI uses `--timeout-seconds 45`; 600 leaves room for slower local machines.
 
 Build release archives through the verified packager:
 

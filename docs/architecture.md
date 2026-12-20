@@ -5,20 +5,27 @@ compatibility map live in [engineering notes](engineering-notes.md).
 
 ## Runtime boundaries
 
-| Area | Current owner | Contract boundary |
+All modules live in `scripts/mods/BetterInventory/`; the `BetterInventory_`
+prefix is left out below. [`runtime-module-ownership.json`](runtime-module-ownership.json)
+is the authoritative per-module list (category, hook modules, size limit).
+
+| Area | Modules | Contract boundary |
 | --- | --- | --- |
-| Bootstrap/hooks | `BetterInventory.lua` | DMF hook chain, view lifecycle, settings notifications |
-| Card geometry/content | `BetterInventory_layout.lua` | native blueprints, item/card content, icon ownership |
-| Settings schema | `BetterInventory_data.lua` + `BetterInventory_settings.lua` | stable IDs, nested DMF widgets, dependency refresh metadata |
-| Optional integrations and operations | `BetterInventory_features.lua` | guarded capability calls, discard ownership, sorting ownership |
-| Curio acquisition | `BetterInventory_curio_acquisition.lua` | serialized reads/purchases, generations, account context |
-| Feature domain policies | `BetterInventory_feature_domains.lua` | marker generations, sorting signatures, panel composition keys |
-| Curio domain policies | `BetterInventory_curio_domains.lua` | operation snapshots, bounded report queues, retry timing |
-| Character Overview model | `BetterInventory_character_overview.lua` | item identity/revision, complete rebuilt card inputs, derived-content reset |
-| Customization persistence | `BetterInventory_item_customization.lua` | dirty state and explicit DMF save outcomes |
-| Equipment persistence | `BetterInventory_equipment_persistence.lua` | native equip outcome observation, bounded idempotent retry, authoritative profile reconciliation |
-| Localization | `BetterInventory_localization.lua` | DMF localization map, generated character-slot keys |
-| Auto Crafter Helper | `BetterInventory_auto_crafter.lua` | Explicit core/workflow/Darktide/Games Lantern composition; see [Auto Crafter architecture](auto-crafter-architecture.md) |
+| Bootstrap | `BetterInventory.lua` | loads modules with no-op fallbacks and wires them together; owns no hooks |
+| Runtime hooks | `runtime`, `runtime_lifecycle`, `character_overview_ui`, `profile_spawner_compatibility` | DMF hook chain, view lifecycle, grid configuration, hot-reload adoption |
+| Card layout | `layout` (facade over `layout_blueprints`, `layout_cards`, `layout_content`, `layout_geometry`), `image_layout`, `material_safety`, `rarity_rating` | native blueprints, item/card content, icon and material ownership |
+| Settings | `data`, `settings`, `option_dependencies` | stable IDs, nested DMF widgets, dependency refresh metadata |
+| Localization | `localization` + shards `localization_core`, `_features`, `_zh_cn`, `_zh_cn_search`, `_zh_cn_auto_crafter` | DMF localization map, generated character-slot keys |
+| Features and panels | `features` (facade over `feature_*`), `panel_definitions`, `panel_runtime`, `armoury_panel`, `weapon_options_panel`, `view_session`, `contracts` | guarded capability calls, sorting ownership, panel composition |
+| Discard | `discard_policy`, `discard_transaction`, `discard_automatic`, `operation_arbiter` | candidate rules, serialized deletes, discard lease |
+| Text Search | `search_hooks`, `search_ui`, `search_runtime`, `search_integration`, `search_index`, `search_query` | view hooks, field UI, per-view state, item projection, query parsing |
+| Curio Buyer | `curio_acquisition` with `curio_domains`, `curio_profiles`, `curio_ledger`, `curio_store`, `curio_purchase`, `curio_values`, `curio_consecration` | serialized reads/purchases, generations, account context, consecration queue |
+| Tier and mod integrations | `custom_tier`, `god_stat_checker_integration`, `wkc_integration`, `favorite_integration` | custom legendary tier, GSC background owner, WKC counters, vendor/MyFavorites favorites |
+| Item customization | `item_customization` with `_store`, `_editor`, `_name_it` | dirty state, explicit DMF save outcomes, Name It sync |
+| Character Overview model | `character_overview` | item identity/revision, complete rebuilt card inputs, derived-content reset |
+| Equipment persistence | `equipment_persistence` | native equip outcome observation, bounded idempotent retry, authoritative profile reconciliation |
+| Account guard and diagnostics | `account_mutation_guard`, `diagnostics` | one account-mutation owner, logout reset; opt-in hot-path counters |
+| Auto Crafter Helper | `auto_crafter` + `auto_crafter/{core,darktide,games_lantern}/` | explicit core/workflow/Darktide/Games Lantern composition; see [Auto Crafter architecture](auto-crafter-architecture.md) |
 
 ## Generated-contract workflow
 

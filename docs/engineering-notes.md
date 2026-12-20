@@ -19,8 +19,11 @@ subclass table when the subclass is defined (`for k, v in pairs(super)`).
 - **Fix pattern:** `ensure_class_method(Subclass, "m")`, in
   `BetterInventory_runtime.lua` and `BetterInventory_search_hooks.lua`. It
   replaces the copy with a forwarder that looks up `super[m]` at call time.
-- **Order:** install forwarders on the base view first (for example
-  `VendorViewBase`), then on its children.
+- **Order:** install forwarders on the children before their base class
+  (the vendor views first, `VendorViewBase` last). `ensure_class_method` treats
+  a method that differs from `super[m]` as an override and skips it. Once the
+  base has a forwarder, a child's copied method no longer equals it, so the
+  child looks like an override and keeps its unhooked copy.
 - **Load-order caveat:** if another mod hooks the subclass method before BI
   installs its forwarder, `ensure_class_method` sees an own method and does
   nothing. BI then drops out of that chain. In the user's setup BI loads before
@@ -59,10 +62,10 @@ subclass table when the subclass is defined (`for k, v in pairs(super)`).
 
 ### ViewElementGrid
 
-`select_grid_index`, `select_first_index` and `selected_grid_index` index
-`self._grid` with no nil check (`view_element_grid.lua`). Before the grid is
-presented, `_grid` is nil and the call crashes. Guard every call site with
-`element._grid`.
+`select_grid_index` and `select_first_index` index `self._grid` with no nil
+check (`view_element_grid.lua:1077`, `:1083`). Before the grid is presented,
+`_grid` is nil and the call crashes. Guard every call site with
+`element._grid`. `selected_grid_index` does check (`:1090-1096`).
 
 `present_grid_layout` rebuilds every widget when any layout entry lacks an
 `entry_id` (BI panel entries never have one), and the rebuilt grid has no
@@ -292,16 +295,27 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
 - **BI integrations, still compatible:** wkc, GlobalStore, MyFavorites,
   ItemSorting, god_stat_checker, red_weapons_at_home, GodRolls,
   EquippedIconPlus, hub_hotkey_menus, psych_ward, InstantCharacterChange,
-  true_level, NumericUI, Enhanced_descriptions, PerformanceAllInOne,
-  InspectFromPartyFinder/Social, Alfs_DMF_Extensions.
+  Enhanced_descriptions, InspectFromPartyFinder/Social, Alfs_DMF_Extensions.
   - wkc symbols BI relies on: `_layout_gen`, `_overlay_kills_for_item`,
     `_overlay_per_instance_for_item`, `_overlay_icon_material(cfg, per_instance)`
     (returns material and scale), `_card_offsets`, `_abbrev_num`, `_layout_geom().card`.
+- **Coexist, no BI code for them:** PerformanceAllInOne, NumericUI, true_level.
 - **Shared hook points that chain correctly:**
   - `ViewElementGrid._create_entry_widget_from_config`: BI, wkc, MyFavorites, GSC.
   - `ViewElementGrid.present_grid_layout`: BI, GSC.
   - `InventoryView.update`: BI, wkc, GSC.
   - `CreditsVendorView` and `MarksVendorView.present_grid_layout`: BI, GlobalStore.
+  - `InventoryWeaponsView` and `CreditsVendorView._setup_sort_options`:
+    ItemSorting replaces them with `hook_origin`; BI's `mod:hook` wraps that.
+  - `ViewElementGrid.setup_sort_button`: hooked by GSC; BI calls it when it
+    rebuilds the sort choices.
+  - `UIProfileSpawner.spawn_profile`: BI, valkyrie.
+  - `ConstantElementNotificationFeed._generate_notification_data`: BI, Realms.
+  - DMF `check_keybinds`: BI and GrandfathersTarot. Each skips the call while
+    its own text field is in use.
+  - DMF `create_mod_options_settings` (`hook_safe`): BI, PlayerAssist.
+  - `Items.set_item_id_as_favorite`: BI's account guard, MyFavorites
+    (`hook_safe`). MaxStatMark calls it but does not hook it.
 - **Auto Crafter status shown twice (found 2026-12-09):** tab child views
   (Brunt's `CreditsGoodsVendorView`) are real views opened on top of their host
   (`TabbedMenuViewBase` → `Managers.ui:open_view`), and the host
@@ -321,7 +335,12 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
   BI's tab retire therefore runs `UIWidget.destroy(grid renderer, widget)` before
   unloading. On view close it's harmless: the grid gui is destroyed in the same call,
   before the atlas timer fires. The
-  refcount crash is likely a 1.14.0 engine check (scripts didn't change; inferred).
+  crash is new in 1.14.0, which reworked render-resource teardown:
+  `UIManager.destroy_renderer` and `create_renderer` reference-count shared GUIs
+  (`ui_manager.lua:271`, `:339`); `UIRenderer.destroy` destroys the target
+  material and returns the render target (`ui_renderer.lua:110-145`);
+  `RenderTargetIconGeneratorBase` now destroys its viewport and world before the
+  capture target (`render_target_icon_generator_base.lua:435`, `:476-493`).
   Second path (2026-12-09): `ViewElementGrid._on_present_grid_layout_changed`
   reuses widgets when every entry_id already exists (rare for vendors: their
   layouts and GlobalStore's `_add_external_layout` add a fresh spacer without an
@@ -346,7 +365,11 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
   `apply_material_values` skips nil keys, so clearing `texture_icon` never unbinds a
   live material; only destroying the material does.
 - **MaxStatMark:** subclass hooks on `_present_layout_by_slot_filter` are
-  handled by BI's forwarders, as long as BI loads first.
+  handled by BI's forwarders, as long as BI loads first. That means BI must sit
+  above MaxStatMark in `mods/mod_load_order.txt`. MaxStatMark hooks the
+  subclasses' copied methods directly, so loading it first bypasses BI's search
+  capture (BI logs a warning). The `load_after` field in `.mod` files is not
+  honored: the loader reads only the order file (`mods/base/mod_manager.lua:194-206`).
 - **Cosmetic only:** Alf's RGB widget merges BI's `*_r/_g/_b` sliders into one
   widget, which doesn't show BI's disabled state.
 - **Everything else:** gameplay or HUD only, no overlap.
