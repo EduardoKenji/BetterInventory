@@ -51,7 +51,7 @@ def main():
             })
         end
         local function sorted(order)
-            local view = {_sort_options = {{order = order, sort_function = native_name_sort}}}
+            local view = {__class_name = "InventoryWeaponsView", _sort_options = {{order = order, sort_function = native_name_sort}}}
             local comparators = manager()
             comparators.configure(mod, view)
             local layout = {
@@ -77,7 +77,7 @@ def main():
         settings.enable_custom_item_name_and_colors = nil
 
         -- A rename while the view stays configured reaches the next sort.
-        local view = {_sort_options = {{order = "asc", sort_function = native_name_sort}}}
+        local view = {__class_name = "InventoryWeaponsView", _sort_options = {{order = "asc", sort_function = native_name_sort}}}
         manager().configure(mod, view)
         local layout = {entry("axe", "Axe"), entry("plain", "Club")}
         table.sort(layout, view._sort_options[1].sort_function)
@@ -111,7 +111,7 @@ def main():
                 return {customized_vanilla_methods = {inventory = {{id = "name_asc", sort_function = item_sorting_name}}}}
             end,
         })
-        local item_sorting_view = {_sort_options = {{order = "asc", sort_function = item_sorting_name}}}
+        local item_sorting_view = {__class_name = "InventoryWeaponsView", _sort_options = {{order = "asc", sort_function = item_sorting_name}}}
         manager().configure(mod, item_sorting_view)
         local item_sorting_layout = {entry("axe", "Axe"), entry("plain", "Club")}
         table.sort(item_sorting_layout, item_sorting_view._sort_options[1].sort_function)
@@ -123,7 +123,7 @@ def main():
         custom["axe"] = {name = "Zulu"}
         Sorting.invalidate_custom_names()
         local function first_by_name(sort_function)
-            local other_view = {_sort_options = {{order = "asc", sort_function = sort_function}}}
+            local other_view = {__class_name = "InventoryWeaponsView", _sort_options = {{order = "asc", sort_function = sort_function}}}
             manager().configure(mod, other_view)
             local other_layout = {entry("axe", "Axe"), entry("plain", "Club")}
             table.sort(other_layout, other_view._sort_options[1].sort_function)
@@ -172,7 +172,7 @@ def main():
         local reference
         for _, order in ipairs({"asc", "desc"}) do
             for run = 1, 8 do
-                local random_view = {_sort_options = {{order = order, sort_function = tie_broken_sort}}}
+                local random_view = {__class_name = "InventoryWeaponsView", _sort_options = {{order = order, sort_function = tie_broken_sort}}}
                 local random_manager = Sorting.new_comparator_manager({
                     begin_view_session = function() end,
                     contracts = {
@@ -246,7 +246,7 @@ def main():
         local split_mod = {get = function(_, key) return settings[key] end}
         local function order(equipped, favorites)
             settings.prioritize_equipped_favorites, settings.prioritize_favorites = equipped, favorites
-            local view = {_sort_options = {{sort_function = function(left, right) return left.item.gear_id < right.item.gear_id end}}}
+            local view = {__class_name = "InventoryWeaponsView", _sort_options = {{sort_function = function(left, right) return left.item.gear_id < right.item.gear_id end}}}
             local split_manager = Sorting.new_comparator_manager({
                 begin_view_session = function() end,
                 contracts = {
@@ -272,6 +272,42 @@ def main():
         assert(order(true, false) == "both,worn,aaa,fav", order(true, false))
         assert(order(false, true) == "both,fav,aaa,worn", order(false, true))
         assert(order(false, false) == "aaa,both,fav,worn", order(false, false))
+
+        -- Text Search configures Hadron, Melk and Brunt too. They keep their native
+        -- order and get only the search-rank partition (Nexus audit, 4.0.0).
+        settings.prioritize_equipped_favorites, settings.prioritize_favorites = nil, nil
+        for _, class_name in ipairs({"CraftingMechanicusModifyView", "MarksVendorView", "CreditsGoodsVendorView"}) do
+            local view = {__class_name = class_name, _sort_options = {{sort_function = function(left, right) return left.item.gear_id < right.item.gear_id end}}}
+            local search_manager = Sorting.new_comparator_manager({
+                begin_view_session = function() end,
+                contracts = {
+                    safe_call = function(callback, ...) return true, callback(...) end,
+                    safe_method = function(_, _, item) return true, item.gear_id == "worn" or item.gear_id == "both" end,
+                },
+                is_armoury_sort_view = function() return false end,
+                is_sortable_view = function() return true end,
+                perfect_roll_dump_stat_value = function() return 60 end,
+                register_view_session_cleanup = function() end,
+                search_rank = function(_, entry) return entry.item.gear_id == "worn" and 1 or 0 end,
+            })
+            search_manager.configure(split_mod, view)
+            local function sorted_ids()
+                local layout = {}
+                for _, id in ipairs({"worn", "fav", "both", "aaa"}) do
+                    layout[#layout + 1] = {item = {gear_id = id, slots = {"slot_primary"}}}
+                end
+                table.sort(layout, view._sort_options[1].sort_function)
+                local ids = {}
+                for i = 1, #layout do ids[i] = layout[i].item.gear_id end
+                return table.concat(ids, ",")
+            end
+            assert(sorted_ids() == "aaa,both,fav,worn", class_name .. " " .. sorted_ids())
+            assert(view._better_inventory_search_ranked_sort == nil)
+            view._better_inventory_search_rank_active = true
+            assert(sorted_ids() == "worn,aaa,both,fav", class_name .. " " .. sorted_ids())
+            -- Search reads its tie-break order elsewhere once a sort was ranked.
+            assert(view._better_inventory_search_ranked_sort == true)
+        end
     ''')
 
     print("Custom-name sort checks passed.")

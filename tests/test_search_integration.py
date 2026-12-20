@@ -490,6 +490,128 @@ def main() -> None:
     assert lua.globals().melk_in_place_result is True
     assert lua.globals().stress_source_position_count == 2
 
+    # Native sorts re-present in place: `_visible_grid_layout` changes, `_grid_layout`
+    # keeps its first-presentation order. Search ties follow the current sort.
+    lua.execute(
+        r'''
+        local function item_entry(id, level, name)
+            return {entry_id = id, item = {gear_id = id, level = level, name = name}}
+        end
+        local top = {is_external = true, widget_type = "spacing_vertical", entry_id = "t"}
+        local bottom = {is_external = true, widget_type = "spacing_vertical", entry_id = "z"}
+        sa, sb, sc = item_entry("sa", 300, "Alpha"), item_entry("sb", 500, "Bravo"), item_entry("sc", 400, "Charlie")
+        local records = {}
+        for _, entry in ipairs({top, sa, sb, sc, bottom}) do
+            records[entry.entry_id] = {
+                widget = entry.item and {entry_id = entry.entry_id, content = {element = entry}} or nil,
+                alignment_widget = {},
+            }
+        end
+        sort_grid = {
+            _grid = {_selected_grid_index = 1},
+            _grid_layout = {top, sa, sc, sb, bottom},
+            _all_grid_alignment_widgets = {{entry_id = "t"}, {entry_id = "sa"}, {entry_id = "sc"}, {entry_id = "sb"}, {entry_id = "z"}},
+            _widgets_by_entry_id = records,
+            update_grid_layout = function(self, layout)
+                self._visible_grid_layout = layout
+                self._grid_widgets = {}
+                for index = 1, #layout do
+                    local record = self._widgets_by_entry_id[layout[index].entry_id]
+                    if record.widget then self._grid_widgets[#self._grid_widgets + 1] = record.widget end
+                end
+            end,
+        }
+        sort_view = {
+            __class_name = "InventoryWeaponsView",
+            _item_grid = sort_grid,
+            _selected_sort_option_index = 2,
+            _sort_options = {
+                {sort_function = function(left, right)
+                    level_sorts = (level_sorts or 0) + 1
+                    level_sort_saw_rank = level_sort_saw_rank or sort_view._better_inventory_search_rank_active
+                    return left.item.level > right.item.level
+                end},
+                {sort_function = function(left, right)
+                    name_sorts = (name_sorts or 0) + 1
+                    return left.item.name < right.item.name
+                end},
+            },
+        }
+        local function visible_ids()
+            local ids = {}
+            for _, entry in ipairs(sort_grid._visible_grid_layout) do
+                if entry.item then ids[#ids + 1] = entry.entry_id end
+            end
+            return table.concat(ids, ",")
+        end
+        local reorder = runtime_instance.dependencies.reorder
+        -- The player picked Name A-Z after the view opened.
+        sort_grid._visible_grid_layout = {top, sa, sb, sc, bottom}
+        reorder(sort_view, false)
+        after_name_sort = visible_ids()
+        sb.match = true
+        reorder(sort_view, false)
+        name_sort_query = visible_ids()
+        sb.match = nil
+        reorder(sort_view, false)
+        name_sort_cleared = visible_ids()
+        name_sorts_settled = name_sorts
+        -- A resort while a query ranked its matches first cannot be the plain order.
+        sort_grid._visible_grid_layout = {top, sc, sa, sb, bottom}
+        sort_view._better_inventory_search_ranked_sort = true
+        reorder(sort_view, false)
+        ranked_sort_cleared = visible_ids()
+        ranked_sort_flag = sort_view._better_inventory_search_ranked_sort
+        -- Hide mode: a native sort of the visible matches misses the hidden cards.
+        sb.match = true
+        reorder(sort_view, true)
+        hidden_query = visible_ids()
+        sort_view._selected_sort_option_index = 1
+        sort_grid._visible_grid_layout = {top, sb, bottom}
+        sb.match = nil
+        sort_view._better_inventory_search_rank_active = true
+        reorder(sort_view, false)
+        hidden_level_cleared = visible_ids()
+        hidden_rank_restored = sort_view._better_inventory_search_rank_active
+        '''
+    )
+    assert lua.globals().after_name_sort == "sa,sb,sc"
+    assert lua.globals().name_sort_query == "sb,sa,sc"
+    assert lua.globals().name_sort_cleared == "sa,sb,sc"
+    assert lua.globals().name_sorts_settled is None
+    assert lua.globals().ranked_sort_cleared == "sa,sb,sc"
+    assert lua.globals().ranked_sort_flag is None
+    assert lua.globals().hidden_query == "sb"
+    assert lua.globals().hidden_level_cleared == "sb,sc,sa"
+    assert lua.globals().level_sorts > 0
+    assert lua.globals().level_sort_saw_rank is None
+    assert lua.globals().hidden_rank_restored is True
+
+    # `loadout:` follows an equip: invalidate_all rebuilds the preset snapshot.
+    lua.execute(
+        r'''
+        loadout_view = {}
+        loadout_index = runtime_instance.dependencies.new_index(loadout_view)
+        local original_equipped_gear_ids = facade_discard.equipped_gear_ids
+        facade_discard.equipped_gear_ids = function() return {new_loadout_weapon = true} end
+        loadout_before_invalidate = loadout_index.dependencies.is_loadout({gear_id = "new_loadout_weapon"})
+        runtime_instance.dependencies.invalidate_all(loadout_index, loadout_view)
+        loadout_after_invalidate = loadout_index.dependencies.is_loadout({gear_id = "new_loadout_weapon"})
+        old_loadout_after_invalidate = loadout_index.dependencies.is_loadout({gear_id = "facade_loadout_weapon"})
+        facade_discard.equipped_gear_ids = original_equipped_gear_ids
+        local scope = runtime_instance.dependencies.memory_scope
+        scope_primary = scope({__class_name = "InventoryWeaponsView", _selected_slot = {name = "slot_primary"}})
+        scope_curio = scope({__class_name = "InventoryWeaponsView", _selected_slot = {name = "slot_attachment_2"}})
+        scope_vendor = scope({__class_name = "CreditsVendorView"})
+        '''
+    )
+    assert lua.globals().loadout_before_invalidate is False
+    assert lua.globals().loadout_after_invalidate is True
+    assert lua.globals().old_loadout_after_invalidate is False
+    assert lua.globals().scope_primary == "slot_primary"
+    assert lua.globals().scope_curio == "curio"
+    assert lua.globals().scope_vendor is None
+
     # Brunt has no native sort options. Its default-off gate suppresses runtime
     # registration; opting in exposes the same retained in-place lane above.
     lua.execute(
