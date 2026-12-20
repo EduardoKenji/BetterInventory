@@ -777,6 +777,7 @@ SearchHooks.install({
 	VendorViewBase = VendorViewBase,
 	ViewElementGrid = ViewElementGrid,
 	dmf_mod = get_mod("DMF"),
+	is_naming = ItemCustomization.is_typing,
 	release_item_grid_view_runtime = Runtime.release_item_grid_view_runtime,
 })
 

@@ -33,7 +33,7 @@
     {"name": "single_field_configurable_view_spacing_clipping_disable_focus_and_release", "risk": "high", "start_line": 1, "end_line": 904}
   ],
   "test_search_hooks.py": [
-    {"name": "native_grid_input_and_hadron_sacrifice_exclusion", "risk": "high", "start_line": 1, "end_line": 304}
+    {"name": "native_grid_input_and_hadron_sacrifice_exclusion", "risk": "high", "start_line": 1, "end_line": 405}
   ],
   "test_favorite_integration.py": [
     {"name": "purchase_source_isolation_and_myfavorites_color_assignment", "risk": "high", "start_line": 1, "end_line": 329}
@@ -276,8 +276,8 @@
   ],
   "test_item_customization.py": [
     {"name": "dirty_save_outcomes", "risk": "high", "start_line": 225, "end_line": 451},
-    {"name": "bounded_retry_and_disable", "risk": "high", "start_line": 452, "end_line": 811},
-    {"name": "callback_failure_safety", "risk": "high", "start_line": 812, "end_line": 1074}
+    {"name": "bounded_retry_and_disable", "risk": "high", "start_line": 452, "end_line": 817},
+    {"name": "callback_failure_safety", "risk": "high", "start_line": 818, "end_line": 1082}
   ],
   "test_material_safety.py": [
     {"name": "dynamic_material_repair", "risk": "critical", "start_line": 1, "end_line": 365}

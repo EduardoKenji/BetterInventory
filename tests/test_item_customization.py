@@ -717,9 +717,15 @@ def main() -> None:
     ]
     assert live_input_widget.content.visible is True
     assert live_input_widget.content.is_writing is True
+    # Typing in the name field holds keybinds back; Enter ends typing in the open popup.
+    assert customization.is_typing() is True
+    live_input_widget.content.is_writing = False
+    assert customization.is_typing() is False
+    live_input_widget.content.is_writing = True
     globals_.captured_popup.options[3].callback()
     assert live_input_widget.content.visible is False
     assert live_input_widget.content.is_writing is False
+    assert customization.is_typing() is False
 
     # If Darktide cannot open the popup, typing state is rolled back.
     lua.execute("Managers.event = nil")
@@ -1040,9 +1046,11 @@ def main() -> None:
     # Disabling the mod while the editor is open must release keyboard capture.
     assert customization.show_name_editor(mod, context, lua.table_from({})) is True
     assert input_widget.content.is_writing is True
+    assert customization.is_typing() is True
     customization.on_disabled(mod)
     assert input_widget.content.visible is False
     assert input_widget.content.is_writing is False
+    assert customization.is_typing() is False
 
     # Quiescent frames must not allocate and replace an empty deletion queue.
     assert store.has_pending_deleted_gear() is False

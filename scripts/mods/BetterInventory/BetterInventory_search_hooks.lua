@@ -62,14 +62,16 @@ SearchHooks.install = function(dependencies)
 
 	-- Darktide's class() copies superclass methods into each subclass when it is
 	-- defined, so hooks on ItemGridViewBase alone never reach the concrete views.
-	-- Install dynamic forwarders (VendorViewBase first) so the base hooks apply.
+	-- Install dynamic forwarders so the base hooks apply. Vendor children go before
+	-- VendorViewBase: once its copy is a forwarder, theirs no longer match it and
+	-- would be skipped as overrides.
 	local search_views = {
-		VendorViewBase,
 		dependencies.InventoryWeaponsView,
 		CraftingMechanicusModifyView,
 		dependencies.CreditsVendorView,
 		CreditsGoodsVendorView,
 		MarksVendorView,
+		VendorViewBase,
 	}
 
 	for _, method_name in ipairs({ "_present_layout_by_slot_filter", "_filter_by_filter_option", "_cb_on_present" }) do
@@ -187,9 +189,15 @@ SearchHooks.install = function(dependencies)
 	-- menus. Hold them back while typing, and answer "yes" to mods that poll keys
 	-- themselves and ask whether the chat is being typed in.
 	if type(SearchUI.is_typing) == "function" then
+		local is_naming = dependencies.is_naming
+		-- The rename popup's text field counts as typing too.
+		local function is_typing()
+			return SearchUI.is_typing() or type(is_naming) == "function" and is_naming() == true
+		end
+
 		if method_available(dependencies.dmf_mod, "check_keybinds") then
 			mod:hook(dependencies.dmf_mod, "check_keybinds", function(func, ...)
-				if not SearchUI.is_typing() then
+				if not is_typing() then
 					return func(...)
 				end
 			end)
@@ -197,7 +205,7 @@ SearchHooks.install = function(dependencies)
 
 		if method_available(GameUIManager, "chat_using_input") then
 			mod:hook(GameUIManager, "chat_using_input", function(func, ...)
-				return SearchUI.is_typing() or func(...)
+				return is_typing() or func(...)
 			end)
 		end
 	end

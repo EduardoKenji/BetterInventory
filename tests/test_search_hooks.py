@@ -297,6 +297,107 @@ def main() -> None:
         '''
     )
 
+    # Typing in the rename popup's field holds keybinds back like the search field.
+    lua.globals().search_hooks_module = module
+    lua.execute(
+        r'''
+        naming = true
+        assert(search_hooks_module.install({
+            mod = test_mod, Features = features, SearchUI = search_ui, dmf_mod = dmf_mod,
+            is_naming = function() return naming end,
+        }))
+        local keybind_checks = 0
+        local check = function() keybind_checks = keybind_checks + 1 end
+        hooks["dmf:check_keybinds"](check)
+        assert(keybind_checks == 0, "keybinds ran while naming")
+        assert(hooks["ui_manager:chat_using_input"](function() return false end, {}) == true)
+        naming = false
+        hooks["dmf:check_keybinds"](check)
+        assert(keybind_checks == 1)
+        assert(hooks["ui_manager:chat_using_input"](function() return false end, {}) == false)
+        '''
+    )
+
+    # Real class() copies every superclass method at definition. Vendor children
+    # hold VendorViewBase's copies, so their forwarders must be installed first or
+    # the ItemGridViewBase search hooks never reach Brunt, Melk or the Armoury.
+    lua.execute(
+        r'''
+        local special = {__class_name = true, __index = true, __interfaces = true, delete = true, new = true, super = true}
+        classes = {}
+        local function game_class(name, super_name)
+            local class_table = {super = classes[super_name], __class_name = name}
+            class_table.__index = class_table
+            classes[name] = class_table
+            for key, value in pairs(class_table.super or {}) do
+                if not special[key] then class_table[key] = value end
+            end
+            return class_table
+        end
+        local function dmf_mod_stub()
+            return {
+                hook = function(_, target, name, handler)
+                    local original = target[name]
+                    target[name] = function(...) return handler(original, ...) end
+                end,
+                hook_safe = function(_, target, name, handler)
+                    local original = target[name]
+                    target[name] = function(...) original(...) handler(...) end
+                end,
+            }
+        end
+        local base = game_class("ItemGridViewBase")
+        base._filter_by_filter_option = function() return true end
+        base._cb_on_present = function() end
+        base._present_layout_by_slot_filter = function(self)
+            self.shown = 0
+            for _, entry in ipairs(self.entries) do
+                if self:_filter_by_filter_option(entry) then self.shown = self.shown + 1 end
+            end
+            self:_cb_on_present()
+        end
+        game_class("VendorViewBase", "ItemGridViewBase")
+        for _, name in ipairs({"CreditsVendorView", "CreditsGoodsVendorView", "MarksVendorView"}) do
+            game_class(name, "VendorViewBase")
+        end
+        for _, name in ipairs({"InventoryWeaponsView", "CraftingMechanicusModifyView"}) do
+            local view_class = game_class(name, "ItemGridViewBase")
+            view_class._cb_on_present = function(self) view_class.super._cb_on_present(self) end
+        end
+        class_captures, class_alphas = {}, {}
+        assert(search_hooks_module.install({
+            mod = dmf_mod_stub(),
+            Features = {
+                search_capture_presentation = function(_, view) class_captures[view.class_name] = true end,
+                search_filter_result = function(_, entry, native) return native and entry.match end,
+                search_apply_widget_alpha = function(view) class_alphas[view.class_name] = true end,
+            },
+            SearchUI = {supported = function() return true end, enabled = function() return true end},
+            ItemGridViewBase = base,
+            VendorViewBase = classes.VendorViewBase,
+            InventoryWeaponsView = classes.InventoryWeaponsView,
+            CraftingMechanicusModifyView = classes.CraftingMechanicusModifyView,
+            CreditsVendorView = classes.CreditsVendorView,
+            CreditsGoodsVendorView = classes.CreditsGoodsVendorView,
+            MarksVendorView = classes.MarksVendorView,
+        }))
+        class_results = {}
+        for _, name in ipairs({"InventoryWeaponsView", "CraftingMechanicusModifyView", "CreditsVendorView", "CreditsGoodsVendorView", "MarksVendorView"}) do
+            local view = setmetatable({
+                class_name = name,
+                entries = {{match = true}, {match = false}},
+                _better_inventory_search_filter_active = true,
+                _better_inventory_search_rank_active = true,
+            }, classes[name])
+            view:_present_layout_by_slot_filter()
+            class_results[name] = class_captures[name] == true and view.shown == 1 and class_alphas[name] == true
+        end
+        '''
+    )
+    for class_name in ("InventoryWeaponsView", "CraftingMechanicusModifyView", "CreditsVendorView",
+                       "CreditsGoodsVendorView", "MarksVendorView"):
+        assert lua.globals().class_results[class_name] is True, class_name
+
     print("BetterInventory search hook tests passed.")
 
 
