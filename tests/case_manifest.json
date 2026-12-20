@@ -9,7 +9,7 @@
     {"name": "wine_cancel_before_pid_cleans_up", "risk": "medium", "start_line": 1, "end_line": 93}
   ],
   "test_custom_name_sort.py": [
-    {"name": "name_sorts_follow_custom_names", "risk": "medium", "start_line": 1, "end_line": 281}
+    {"name": "name_sorts_follow_custom_names", "risk": "medium", "start_line": 1, "end_line": 317}
   ],
   "test_sort_option_visibility.py": [
     {"name": "direct_visibility_preserves_native_indices_and_scope", "risk": "high", "start_line": 1, "end_line": 123}
@@ -24,16 +24,16 @@
     {"name": "production_name_perk_blessing_sort_and_release", "risk": "critical", "start_line": 1, "end_line": 250}
   ],
   "test_search_runtime.py": [
-    {"name": "coalesced_filter_rank_dim_memory_and_release_lifecycle", "risk": "high", "start_line": 1, "end_line": 562}
+    {"name": "coalesced_filter_rank_dim_memory_and_release_lifecycle", "risk": "high", "start_line": 1, "end_line": 615}
   ],
   "test_search_integration.py": [
-    {"name": "supported_view_adapters_facade_and_lifecycle_composition", "risk": "high", "start_line": 1, "end_line": 531}
+    {"name": "supported_view_adapters_facade_and_lifecycle_composition", "risk": "high", "start_line": 1, "end_line": 653}
   ],
   "test_search_ui.py": [
-    {"name": "single_field_configurable_view_spacing_clipping_disable_focus_and_release", "risk": "high", "start_line": 1, "end_line": 904}
+    {"name": "single_field_configurable_view_spacing_clipping_disable_focus_and_release", "risk": "high", "start_line": 1, "end_line": 914}
   ],
   "test_search_hooks.py": [
-    {"name": "native_grid_input_and_hadron_sacrifice_exclusion", "risk": "high", "start_line": 1, "end_line": 304}
+    {"name": "native_grid_input_and_hadron_sacrifice_exclusion", "risk": "high", "start_line": 1, "end_line": 405}
   ],
   "test_favorite_integration.py": [
     {"name": "purchase_source_isolation_and_myfavorites_color_assignment", "risk": "high", "start_line": 1, "end_line": 329}
@@ -276,8 +276,8 @@
   ],
   "test_item_customization.py": [
     {"name": "dirty_save_outcomes", "risk": "high", "start_line": 225, "end_line": 451},
-    {"name": "bounded_retry_and_disable", "risk": "high", "start_line": 452, "end_line": 811},
-    {"name": "callback_failure_safety", "risk": "high", "start_line": 812, "end_line": 1074}
+    {"name": "bounded_retry_and_disable", "risk": "high", "start_line": 452, "end_line": 817},
+    {"name": "callback_failure_safety", "risk": "high", "start_line": 818, "end_line": 1082}
   ],
   "test_material_safety.py": [
     {"name": "dynamic_material_repair", "risk": "critical", "start_line": 1, "end_line": 365}

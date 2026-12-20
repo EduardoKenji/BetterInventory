@@ -287,6 +287,10 @@ ItemCustomization.persistence_status = function()
 	return Store.persistence_status()
 end
 
+ItemCustomization.is_typing = function()
+	return type(Editor.is_typing) == "function" and Editor.is_typing() == true
+end
+
 
 local function install_storage_hooks(mod)
 	if storage_hooks_installed then

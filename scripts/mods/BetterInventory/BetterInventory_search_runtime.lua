@@ -76,7 +76,10 @@ local function memory_key(runtime, view, family)
 		return nil
 	end
 
-	return tostring(character) .. "\31" .. tostring(family or "inventory")
+	-- Melee, ranged and Curio inventories are one family but keep separate queries.
+	local scope = safe_call(runtime.dependencies.memory_scope, view)
+
+	return tostring(character) .. "\31" .. tostring(family or "inventory") .. "\31" .. tostring(scope or "")
 end
 
 local function mode(runtime)
@@ -388,6 +391,7 @@ SearchRuntime.capture_presentation = function(runtime, view, slot_filter, item_t
 		return false
 	end
 
+	view._better_inventory_search_filtered_present = nil
 	local arguments = state.last_present_arguments or {}
 	arguments[1] = display_name
 	arguments[2] = item_type_filter
@@ -498,6 +502,11 @@ SearchRuntime.native_filter = function(runtime, view, entry, native_result)
 		local rank
 		result, rank = entry_result(runtime, state, entry, view)
 		set_result(state, entry, result, rank)
+	end
+
+	if result ~= true then
+		-- This presentation's `_grid_layout` now lacks the entry (see update).
+		view._better_inventory_search_filtered_present = true
 	end
 
 	return result == true
@@ -652,7 +661,11 @@ SearchRuntime.update = function(runtime, view, now)
 	-- membership, so later queries and mode changes restore cards without a
 	-- presentation rebuild or icon/resource churn.
 	-- Same query (equip, favourite, data refresh): keep the user's scroll; a new query starts at the top.
-	ok = safe_call(runtime.dependencies.reorder, view, current_mode == "hide", state.reordered_query == state.query)
+	-- A native presentation that hide mode filtered left `_grid_layout` with the
+	-- matches only; reordering it would lose the other cards, so present again.
+	if not view._better_inventory_search_filtered_present then
+		ok = safe_call(runtime.dependencies.reorder, view, current_mode == "hide", state.reordered_query == state.query)
+	end
 
 	if ok == true then
 		state.reordered_query = state.query
@@ -702,7 +715,7 @@ SearchRuntime.invalidate_all = function(runtime, view, now)
 		return false
 	end
 
-	safe_call(runtime.dependencies.invalidate_all, state.index)
+	safe_call(runtime.dependencies.invalidate_all, state.index, view)
 	state.warm_layout = nil
 	state.warmed_layout = nil
 
@@ -743,6 +756,7 @@ SearchRuntime.release = function(runtime, view)
 	view._better_inventory_search_rank_active = nil
 	view._better_inventory_search_filter_active = nil
 	view._better_inventory_search_needs_update = nil
+	view._better_inventory_search_filtered_present = nil
 	runtime.states[view] = nil
 
 	return true

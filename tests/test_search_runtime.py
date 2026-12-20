@@ -112,7 +112,7 @@ def main() -> None:
                 "function(index, item) return stub_index.invalidate(index, item) end"
             ),
             "invalidate_all": lua.eval(
-                "function(index) return stub_index.invalidate_all(index) end"
+                "function(index, view) last_invalidate_all_view = view; return stub_index.invalidate_all(index) end"
             ),
             "release_index": lua.eval(
                 "function(index) return stub_index.release(index) end"
@@ -122,6 +122,7 @@ def main() -> None:
             ),
             "view_family": lua.eval("function(view) return view.family end"),
             "character_id": lua.eval("function(view) return view.character end"),
+            "memory_scope": lua.eval("function(view) return view.slot end"),
             "mode": lua.eval("function() return configured_mode end"),
             "prioritize_equipped": lua.eval(
                 "function() return prioritize_equipped end"
@@ -504,6 +505,8 @@ def main() -> None:
     matched.fail_projection = True
     search_runtime.invalidate(runtime, view, matched, 12)
     assert search_runtime.invalidate_all(runtime, view, 12) is True
+    # The integration re-reads the view's loadout on invalidate_all.
+    assert lua.execute("return last_invalidate_all_view == test_view") is True
     assert search_runtime.native_filter(runtime, view, matched, True) is True
 
     # Clearing a query restores only alpha values that this runtime still owns.
@@ -554,6 +557,56 @@ def main() -> None:
         search_runtime.release(runtime, transient)
     assert lua.globals().released_indexes == 111
     assert next(iter(runtime.states.items()), None) is None
+
+    # Hide mode with a query: a native re-presentation (tab switch, store refresh)
+    # filters `_grid_layout` itself, so the next settled query presents again
+    # instead of reordering the cut-down grid. The next capture clears that.
+    lua.globals().reorder_succeeds = True
+    lua.globals().configured_mode = "hide"
+    hidden = lua.globals().make_view("hidden", "inventory", 4)
+    search_runtime.capture_presentation(runtime, hidden, "slot", "type", "title")
+    assert search_runtime.update(runtime, hidden, 0) is False
+    search_runtime.set_query(runtime, hidden, "sword", 40)
+    assert search_runtime.update(runtime, hidden, 40.08) is True
+    reorder_before = lua.globals().reorder_calls
+    present_before = lua.globals().present_calls
+    search_runtime.capture_presentation(runtime, hidden, "slot", "type", "title")
+    assert search_runtime.native_filter(runtime, hidden, hidden._offer_items_layout[2], True) is True
+    assert search_runtime.native_filter(runtime, hidden, hidden._offer_items_layout[1], True) is False
+    search_runtime.set_query(runtime, hidden, "", 41)
+    assert search_runtime.update(runtime, hidden, 41.08) is True
+    assert lua.globals().present_calls == present_before + 1
+    assert lua.globals().reorder_calls == reorder_before
+    # The native presentation that `present` runs captures again first.
+    search_runtime.capture_presentation(runtime, hidden, "slot", "type", "title")
+    search_runtime.set_query(runtime, hidden, "sword", 42)
+    assert search_runtime.update(runtime, hidden, 42.08) is True
+    assert lua.globals().reorder_calls == reorder_before + 1
+    assert lua.globals().present_calls == present_before + 1
+    search_runtime.native_filter(runtime, hidden, hidden._offer_items_layout[1], True)
+    assert hidden._better_inventory_search_filtered_present is True
+    assert search_runtime.release(runtime, hidden) is True
+    assert hidden._better_inventory_search_filtered_present is None
+    lua.globals().configured_mode = "dim"
+    lua.globals().reorder_succeeds = False
+
+    # Melee, ranged and Curio inventories remember separate queries.
+    lua.globals().remember = True
+    melee = lua.globals().make_view("scoped", "inventory", 1)
+    melee.slot = "slot_primary"
+    search_runtime.register(runtime, melee)
+    search_runtime.set_query(runtime, melee, "axe", 50)
+    assert search_runtime.release(runtime, melee) is True
+    ranged = lua.globals().make_view("scoped", "inventory", 1)
+    ranged.slot = "slot_secondary"
+    assert search_runtime.register(runtime, ranged).query == ""
+    assert search_runtime.release(runtime, ranged) is True
+    melee_again = lua.globals().make_view("scoped", "inventory", 1)
+    melee_again.slot = "slot_primary"
+    assert search_runtime.register(runtime, melee_again).query == "axe"
+    assert search_runtime.release(runtime, melee_again) is True
+    lua.globals().remember = False
+    search_runtime.clear_memory(runtime)
 
     print("BetterInventory search runtime tests passed.")
 

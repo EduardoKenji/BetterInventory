@@ -812,5 +812,9 @@ end
 Editor.has_pending = function()
 	return pending_action ~= nil
 end
+-- Typed letters must not fire other mods' keybinds while the name field is written to.
+Editor.is_typing = function()
+	return show_input_field and input_widget ~= nil and input_widget.content ~= nil and input_widget.content.is_writing == true
+end
 
 return Editor

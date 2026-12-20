@@ -642,6 +642,16 @@ def main() -> None:
         lua.globals().test_mod, view, lua.globals().input_service
     ) is False
     assert lua.globals().grid_input_disabled is False
+    # Hide mode with no match leaves nothing selectable; Up still reaches the field.
+    lua.execute(
+        "selected_index = nil; controller_view._item_grid.first_interactable_grid_index = function() return nil end"
+    )
+    assert search_ui.handle_view_input(
+        lua.globals().test_mod, view, lua.globals().input_service
+    ) is True
+    assert input_widget.content.hotspot.is_selected is True
+    assert search_ui.defocus(view) is True
+    lua.execute("controller_view._item_grid.first_interactable_grid_index = function() return 1 end")
     lua.execute("controller_active = false; input_service.actions.navigate_up_continuous = false")
 
     # Native ViewElementGrid centers its mask. Search clipping moves only the

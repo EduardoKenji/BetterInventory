@@ -841,10 +841,12 @@ SearchUI.handle_view_input = function(mod, view, input_service)
 
 	local item_grid = view._item_grid
 
+	-- Hide mode with no match leaves nothing to select; Up must still reach the field.
 	if not writing
 		and controller_navigation_active(view)
 		and action_pressed(input_service, "navigate_up_continuous")
-		and selected_widget_is_top_row(item_grid) then
+		and (selected_widget_is_top_row(item_grid)
+			or item_grid and type(item_grid.first_interactable_grid_index) == "function" and item_grid:first_interactable_grid_index() == nil) then
 		view._better_inventory_search_controller_focused = true
 		own_grid_input(view, true)
 

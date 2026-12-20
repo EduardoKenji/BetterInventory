@@ -144,6 +144,62 @@ local function layout_item(entry)
 	return type(entry) == "table" and (entry.real_item or entry.item) or nil
 end
 
+-- Search ties keep the order the player sees without a query. `_grid_layout`
+-- keeps its first-presentation order, so read the native visible order instead.
+local function rebuild_baseline(view, buffers, source, visible)
+	local order = buffers.baseline_order
+	local item_count = 0
+
+	clear_array(order)
+	clear_map(buffers.baseline)
+
+	for index = 1, #source do
+		if layout_item(source[index]) then
+			item_count = item_count + 1
+		end
+	end
+
+	for index = 1, type(visible) == "table" and #visible or 0 do
+		if layout_item(visible[index]) then
+			order[#order + 1] = visible[index]
+		end
+	end
+
+	-- Hide mode left entries out, or a sort ranked an earlier query's matches
+	-- first: sort the full source once, with search ranking off.
+	if #order ~= item_count or view._better_inventory_search_ranked_sort then
+		clear_array(order)
+
+		for index = 1, #source do
+			if layout_item(source[index]) then
+				order[#order + 1] = source[index]
+			end
+		end
+
+		local options = view._sort_options
+		local option = type(options) == "table" and options[view._selected_sort_option_index or 1]
+		local sort_function = type(option) == "table" and option.sort_function
+
+		if type(sort_function) == "function" and #order > 1 then
+			local rank_active = view._better_inventory_search_rank_active
+
+			view._better_inventory_search_rank_active = nil
+			pcall(table.sort, order, sort_function)
+			view._better_inventory_search_rank_active = rank_active
+		end
+	end
+
+	view._better_inventory_search_ranked_sort = nil
+
+	for index = 1, #order do
+		local entry_id = order[index].entry_id
+
+		if entry_id ~= nil then
+			buffers.baseline[entry_id] = index
+		end
+	end
+end
+
 -- Search presentation reuses current grid membership and widget identities.
 -- Replaying `_present_layout_by_slot_filter` is especially costly: native
 -- `present_grid_layout` adds a fresh spacing entry without an entry_id, which
@@ -191,10 +247,9 @@ local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatch
 		buffers.source_ranks = {}
 	end
 
-	-- `_grid_layout` is Darktide's canonical layout and is already ordered by
-	-- the selected BetterInventory, ItemSorting, or native comparator. Preserve
-	-- that order as the tie-break instead of invoking the comparator again for
-	-- every settled query. This is both stable and important for compatibility:
+	-- The tie-break is the baseline order, rebuilt only after a native sort or
+	-- presentation, instead of invoking the comparator again for every settled
+	-- query. This is both stable and important for compatibility:
 	-- name-decorating mods such as GodRolls can perform a full weapon-stat
 	-- projection inside Items.display_name, which native name tie-breakers call
 	-- O(n log n) times during an otherwise allocation-free search reorder.
@@ -226,6 +281,20 @@ local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatch
 	clear_map(buffers.source_positions)
 	clear_map(buffers.source_ranks)
 
+	-- Native sorts and presentations always leave `_visible_grid_layout` on a
+	-- table of their own, never one of search's buffers.
+	local visible = item_grid._visible_grid_layout or source
+	local fresh_baseline = type(buffers.baseline) ~= "table"
+
+	if fresh_baseline then
+		buffers.baseline = {}
+		buffers.baseline_order = {}
+	end
+
+	if fresh_baseline or visible ~= buffers.layouts[1] and visible ~= buffers.layouts[2] then
+		rebuild_baseline(view, buffers, source, visible)
+	end
+
 	local buffer_index = buffers.active == 1 and 2 or 1
 	local target = buffers.layouts[buffer_index]
 	local anchors = buffers.anchors[buffer_index]
@@ -254,7 +323,7 @@ local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatch
 			if entry.entry_id ~= entry_id then
 				return false
 			end
-			buffers.source_positions[entry] = index
+			buffers.source_positions[entry] = buffers.baseline[entry_id] or index
 			buffers.source_ranks[entry] = SearchRuntime.rank(runtime, view, entry)
 
 			if hide_unmatched ~= true or SearchRuntime.matches(runtime, view, entry) then
@@ -342,10 +411,14 @@ Integration.new = function(mod, dependencies)
 	local DiscardPolicy = dependencies.DiscardPolicy
 	local ItemCustomization = dependencies.ItemCustomization
 	local ProfileUtils = dependencies.ProfileUtils
-	local function new_index(view)
-		local profile = search_profile(view)
+	local function loadout_gear_ids(view)
 		local presets_ok, profile_presets = pcall(ProfileUtils.get_profile_presets)
-		local loadout_gear_ids = DiscardPolicy.equipped_gear_ids(profile, presets_ok and profile_presets or nil)
+
+		return DiscardPolicy.equipped_gear_ids(search_profile(view), presets_ok and profile_presets or nil)
+	end
+	local function new_index(view)
+		-- invalidate_all (which equip calls) rebuilds this, so `loadout:` follows new gear.
+		local loadout = {gear_ids = loadout_gear_ids(view)}
 
 		return SearchIndex.new({
 			compact_curio_perk_search_terms = function(id, description)
@@ -390,8 +463,9 @@ Integration.new = function(mod, dependencies)
 			return false
 			end,
 			is_loadout = function(item)
-				return item and item.gear_id and loadout_gear_ids[item.gear_id] == true
+				return item and item.gear_id and loadout.gear_ids[item.gear_id] == true
 			end,
+			loadout = loadout,
 			is_new = function(_, context)
 				return context and context.entry and context.entry.new_item_marker == true
 			end,
@@ -422,7 +496,22 @@ Integration.new = function(mod, dependencies)
 			return profile and (profile.character_id or profile.id)
 		end,
 		invalidate = SearchIndex.invalidate,
-		invalidate_all = SearchIndex.invalidate_all,
+		invalidate_all = function(index, view)
+			local loadout = type(index) == "table" and type(index.dependencies) == "table" and index.dependencies.loadout
+
+			if loadout then
+				loadout.gear_ids = loadout_gear_ids(view)
+			end
+
+			return SearchIndex.invalidate_all(index)
+		end,
+		memory_scope = function(view)
+			local slot_name = view and view.__class_name == "InventoryWeaponsView" and view._selected_slot and view._selected_slot.name
+
+			if type(slot_name) == "string" then
+				return string.match(slot_name, "^slot_attachment_") and "curio" or slot_name
+			end
+		end,
 		mode = function()
 			return mod:get("inventory_search_non_match_behavior") or "dim"
 		end,
@@ -452,6 +541,7 @@ Integration.new = function(mod, dependencies)
 		release_grid = function(view)
 			if type(view) == "table" then
 				view._better_inventory_search_grid_buffers = nil
+				view._better_inventory_search_ranked_sort = nil
 			end
 		end,
 		release_index = SearchIndex.release,
