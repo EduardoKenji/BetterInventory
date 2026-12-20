@@ -61,22 +61,23 @@
     {"name": "adaptive_two_line_title_fit", "risk": "high", "start_line": 86, "end_line": 130}
   ],
   "test_auto_crafter_stats.py": [
-    {"name": "template_stats_purchase_reconciliation_traits_favorite_discard_and_potential_projection", "risk": "critical", "start_line": 368, "end_line": 578},
-    {"name": "indexed_manual_resolution_and_search_budget", "risk": "critical", "start_line": 579, "end_line": 619},
-    {"name": "native_progression_and_custom_stat_planner_validation", "risk": "critical", "start_line": 620, "end_line": 764},
-    {"name": "phase_material_mastery_trait_and_total_resource_estimates", "risk": "high", "start_line": 765, "end_line": 1023},
-    {"name": "weapon_mark_label_composition", "risk": "high", "start_line": 1024, "end_line": 1034},
-    {"name": "stable_panel_snapshot_and_selection_polling", "risk": "high", "start_line": 1035, "end_line": 1114},
-    {"name": "workflow_mode_migration_and_dump_comparison_widget", "risk": "critical", "start_line": 1115, "end_line": 1154},
-    {"name": "myfavorites_widget_color_and_active_queue_collapse", "risk": "high", "start_line": 1155, "end_line": 1229},
-    {"name": "manual_selector_and_shortcut_grid", "risk": "critical", "start_line": 1230, "end_line": 1278},
-    {"name": "localized_display_labels", "risk": "high", "start_line": 1279, "end_line": 1293},
-    {"name": "custom_stat_grid_bounds_and_summary", "risk": "critical", "start_line": 1294, "end_line": 1363},
-    {"name": "tier_qualified_trait_target_selection", "risk": "high", "start_line": 1364, "end_line": 1468},
-    {"name": "dual_target_trait_grid_selection_exclusivity_and_icon", "risk": "high", "start_line": 1469, "end_line": 1510},
-    {"name": "category_specific_ranged_perk_defaults", "risk": "high", "start_line": 1511, "end_line": 1558},
-    {"name": "compact_estimates_deferred_grid_rebuild_scroll_restore_and_mastery_gate", "risk": "critical", "start_line": 1559, "end_line": 1618},
-    {"name": "right_click_routing_blessing_icon_and_runtime_progress", "risk": "high", "start_line": 1619, "end_line": 1647}
+    {"name": "template_stats_purchase_reconciliation_traits_favorite_discard_and_potential_projection", "risk": "critical", "start_line": 368, "end_line": 586},
+    {"name": "indexed_manual_resolution_and_search_budget", "risk": "critical", "start_line": 587, "end_line": 627},
+    {"name": "unreachable_dump_target_preflight", "risk": "critical", "start_line": 629, "end_line": 640},
+    {"name": "native_progression_and_custom_stat_planner_validation", "risk": "critical", "start_line": 641, "end_line": 785},
+    {"name": "phase_material_mastery_trait_and_total_resource_estimates", "risk": "high", "start_line": 786, "end_line": 1044},
+    {"name": "weapon_mark_label_composition", "risk": "high", "start_line": 1045, "end_line": 1055},
+    {"name": "stable_panel_snapshot_and_selection_polling", "risk": "high", "start_line": 1056, "end_line": 1135},
+    {"name": "workflow_mode_migration_and_dump_comparison_widget", "risk": "critical", "start_line": 1136, "end_line": 1175},
+    {"name": "myfavorites_widget_color_and_active_queue_collapse", "risk": "high", "start_line": 1176, "end_line": 1260},
+    {"name": "manual_selector_and_shortcut_grid", "risk": "critical", "start_line": 1261, "end_line": 1309},
+    {"name": "localized_display_labels", "risk": "high", "start_line": 1310, "end_line": 1324},
+    {"name": "custom_stat_grid_bounds_and_summary", "risk": "critical", "start_line": 1325, "end_line": 1394},
+    {"name": "tier_qualified_trait_target_selection", "risk": "high", "start_line": 1395, "end_line": 1499},
+    {"name": "dual_target_trait_grid_selection_exclusivity_and_icon", "risk": "high", "start_line": 1500, "end_line": 1541},
+    {"name": "category_specific_ranged_perk_defaults", "risk": "high", "start_line": 1542, "end_line": 1589},
+    {"name": "compact_estimates_deferred_grid_rebuild_scroll_restore_and_mastery_gate", "risk": "critical", "start_line": 1590, "end_line": 1649},
+    {"name": "right_click_routing_blessing_icon_and_runtime_progress", "risk": "high", "start_line": 1650, "end_line": 1678}
   ],
   "test_auto_crafter_viewport.py": [
     {"name": "panel_and_hud_resolution_matrix", "risk": "high", "start_line": 14, "end_line": 74},
@@ -95,7 +96,8 @@
     {"name": "hub_hotkey_menus_psykanium_brunt_runtime", "risk": "critical", "start_line": 147, "end_line": 172}
   ],
   "test_auto_crafter_facade.py": [
-    {"name": "frame_update_crash_containment", "risk": "critical", "start_line": 16, "end_line": 430}
+    {"name": "frame_update_crash_containment", "risk": "critical", "start_line": 16, "end_line": 468},
+    {"name": "reopened_brunt_reselects_running_offer", "risk": "critical", "start_line": 469, "end_line": 599}
     ],
   "test_auto_crafter_hud_policy.py": [
     {"name": "terminal_dirty_wakeup_bounded_expiry_and_phase_labels", "risk": "critical", "start_line": 1, "end_line": 165}
@@ -111,63 +113,66 @@
     {"name": "presacrifice_mastery_baseline_convergence_and_level_event", "risk": "critical", "start_line": 208, "end_line": 298},
     {"name": "local_mastery_projection_avoids_per_item_poll", "risk": "critical", "start_line": 299, "end_line": 335},
     {"name": "deferred_mastery_projected_minimum_and_spare_cleanup", "risk": "critical", "start_line": 336, "end_line": 404},
-    {"name": "ordered_purchase_single_upgrade_pipeline", "risk": "critical", "start_line": 405, "end_line": 460},
-    {"name": "authoritative_claim_result_completes_twenty", "risk": "critical", "start_line": 461, "end_line": 521},
-    {"name": "bounded_claim_retry_becomes_visible_failure", "risk": "critical", "start_line": 522, "end_line": 556},
-    {"name": "already_max_mastery_preserves_item", "risk": "critical", "start_line": 557, "end_line": 579},
-    {"name": "frozen_target_start_revalidation", "risk": "critical", "start_line": 580, "end_line": 596},
-    {"name": "background_run_survives_brunt_close", "risk": "critical", "start_line": 597, "end_line": 626},
-    {"name": "authoritative_purchase_revalidation", "risk": "critical", "start_line": 627, "end_line": 649},
-    {"name": "level_500_potential_prevents_current_stat_false_match", "risk": "critical", "start_line": 650, "end_line": 668},
-    {"name": "exact_candidate_favorite_before_completion", "risk": "critical", "start_line": 669, "end_line": 692},
-    {"name": "deferred_processing_after_exact_target", "risk": "critical", "start_line": 693, "end_line": 738},
-    {"name": "sibling_mark_missing_dump_stat_is_a_miss", "risk": "critical", "start_line": 739, "end_line": 802},
-    {"name": "fallback_off_terminal_phase3_cleanup", "risk": "critical", "start_line": 803, "end_line": 977},
-    {"name": "acquisition_cap_promotes_best_fallback", "risk": "critical", "start_line": 978, "end_line": 1014},
-    {"name": "docket_cap_bounds_post_target_fodder", "risk": "critical", "start_line": 1015, "end_line": 1065},
-    {"name": "pretarget_bounds_progression_and_inventory_base_identity_safety", "risk": "critical", "start_line": 1066, "end_line": 1454},
-    {"name": "phase4_serial_final_crafting", "risk": "critical", "start_line": 1455, "end_line": 1735},
-    {"name": "below_twenty_cross_mark_mastery_leveling_and_final_switch", "risk": "critical", "start_line": 1736, "end_line": 1879},
-    {"name": "final_read_timeout_terminal_convergence_without_mutation_retry", "risk": "critical", "start_line": 1880, "end_line": 1994},
-    {"name": "unowned_blessing_fails_before_final_material_spend", "risk": "critical", "start_line": 1995, "end_line": 2040},
-    {"name": "four_back_to_back_already_mastered_fully_allocated_crafts_and_two_slot_swaps", "risk": "critical", "start_line": 2041, "end_line": 2261},
-    {"name": "equipment_starting_state_matrix", "risk": "critical", "start_line": 2262, "end_line": 2380},
-    {"name": "instant_character_change_snapshot_and_callback_isolation", "risk": "critical", "start_line": 2381, "end_line": 2439},
-    {"name": "configuration_change_closes_dispatch", "risk": "critical", "start_line": 2440, "end_line": 2457},
-    {"name": "explicit_stop_and_idle_cpu_amortization", "risk": "critical", "start_line": 2458, "end_line": 2560},
-    {"name": "purchase_visibility_reconciliation", "risk": "critical", "start_line": 2561, "end_line": 2638},
-    {"name": "mutation_quarantine_and_fast_lane_interleavings", "risk": "critical", "start_line": 2639, "end_line": 2728},
-    {"name": "auto_crafter_account_operation_ownership", "risk": "critical", "start_line": 2729, "end_line": 2790},
-    {"name": "resource_capacity_network_and_loading_failure_matrix", "risk": "critical", "start_line": 2791, "end_line": 2855},
-    {"name": "bounded_probe_and_catalog_reads", "risk": "critical", "start_line": 2856, "end_line": 2903},
-    {"name": "stalled_catalog_selection_reconciliation_and_stage_diagnostics", "risk": "critical", "start_line": 2904, "end_line": 2988},
-    {"name": "external_account_mutation_exclusion", "risk": "critical", "start_line": 2989, "end_line": 3012},
-    {"name": "custom_stat_exact_fallback_and_resume", "risk": "critical", "start_line": 3013, "end_line": 3194},
-    {"name": "acquisition_mode_and_dump_comparison", "risk": "critical", "start_line": 3195, "end_line": 3272},
-    {"name": "psych_ward_staged_queue_idle_reconciliation_budget", "risk": "high", "start_line": 3273, "end_line": 3316},
-    {"name": "imported_queue_retires_stale_native_trait_discovery", "risk": "critical", "start_line": 3317, "end_line": 3462},
-    {"name": "auto_crafter_lock_lifecycle_and_read_bounds", "risk": "critical", "start_line": 3463, "end_line": 3715}
+    {"name": "ordered_purchase_single_upgrade_pipeline", "risk": "critical", "start_line": 433, "end_line": 487},
+    {"name": "stop_reaches_fodder_rarity_batch", "risk": "critical", "start_line": 406, "end_line": 432},
+    {"name": "authoritative_claim_result_completes_twenty", "risk": "critical", "start_line": 488, "end_line": 548},
+    {"name": "bounded_claim_retry_becomes_visible_failure", "risk": "critical", "start_line": 549, "end_line": 583},
+    {"name": "already_max_mastery_preserves_item", "risk": "critical", "start_line": 584, "end_line": 606},
+    {"name": "frozen_target_start_revalidation", "risk": "critical", "start_line": 607, "end_line": 623},
+    {"name": "background_run_survives_brunt_close", "risk": "critical", "start_line": 643, "end_line": 683},
+    {"name": "retired_request_mode_is_sequential", "risk": "critical", "start_line": 625, "end_line": 642},
+    {"name": "authoritative_purchase_revalidation", "risk": "critical", "start_line": 684, "end_line": 706},
+    {"name": "level_500_potential_prevents_current_stat_false_match", "risk": "critical", "start_line": 707, "end_line": 725},
+    {"name": "exact_candidate_favorite_before_completion", "risk": "critical", "start_line": 726, "end_line": 749},
+    {"name": "deferred_processing_after_exact_target", "risk": "critical", "start_line": 750, "end_line": 795},
+    {"name": "sibling_mark_missing_dump_stat_is_a_miss", "risk": "critical", "start_line": 796, "end_line": 859},
+    {"name": "fallback_off_terminal_phase3_cleanup", "risk": "critical", "start_line": 860, "end_line": 1034},
+    {"name": "acquisition_cap_promotes_best_fallback", "risk": "critical", "start_line": 1035, "end_line": 1071},
+    {"name": "docket_cap_bounds_post_target_fodder", "risk": "critical", "start_line": 1072, "end_line": 1122},
+    {"name": "pretarget_bounds_progression_and_inventory_base_identity_safety", "risk": "critical", "start_line": 1123, "end_line": 1511},
+    {"name": "phase4_serial_final_crafting", "risk": "critical", "start_line": 1512, "end_line": 1792},
+    {"name": "below_twenty_cross_mark_mastery_leveling_and_final_switch", "risk": "critical", "start_line": 1793, "end_line": 1936},
+    {"name": "final_read_timeout_terminal_convergence_without_mutation_retry", "risk": "critical", "start_line": 1937, "end_line": 2051},
+    {"name": "unowned_blessing_fails_before_final_material_spend", "risk": "critical", "start_line": 2052, "end_line": 2097},
+    {"name": "four_back_to_back_already_mastered_fully_allocated_crafts_and_two_slot_swaps", "risk": "critical", "start_line": 2098, "end_line": 2318},
+    {"name": "equipment_starting_state_matrix", "risk": "critical", "start_line": 2319, "end_line": 2437},
+    {"name": "instant_character_change_snapshot_and_callback_isolation", "risk": "critical", "start_line": 2438, "end_line": 2496},
+    {"name": "configuration_change_closes_dispatch", "risk": "critical", "start_line": 2497, "end_line": 2514},
+    {"name": "explicit_stop_and_idle_cpu_amortization", "risk": "critical", "start_line": 2515, "end_line": 2617},
+    {"name": "purchase_visibility_reconciliation", "risk": "critical", "start_line": 2618, "end_line": 2695},
+    {"name": "mutation_quarantine_and_fast_lane_interleavings", "risk": "critical", "start_line": 2696, "end_line": 2785},
+    {"name": "auto_crafter_account_operation_ownership", "risk": "critical", "start_line": 2786, "end_line": 2847},
+    {"name": "resource_capacity_network_and_loading_failure_matrix", "risk": "critical", "start_line": 2848, "end_line": 2912},
+    {"name": "bounded_probe_and_catalog_reads", "risk": "critical", "start_line": 2913, "end_line": 2960},
+    {"name": "stalled_catalog_selection_reconciliation_and_stage_diagnostics", "risk": "critical", "start_line": 2961, "end_line": 3045},
+    {"name": "external_account_mutation_exclusion", "risk": "critical", "start_line": 3046, "end_line": 3069},
+    {"name": "custom_stat_exact_fallback_and_resume", "risk": "critical", "start_line": 3070, "end_line": 3251},
+    {"name": "acquisition_mode_and_dump_comparison", "risk": "critical", "start_line": 3252, "end_line": 3329},
+    {"name": "psych_ward_staged_queue_idle_reconciliation_budget", "risk": "high", "start_line": 3330, "end_line": 3373},
+    {"name": "imported_queue_retires_stale_native_trait_discovery", "risk": "critical", "start_line": 3374, "end_line": 3519},
+    {"name": "auto_crafter_lock_lifecycle_and_read_bounds", "risk": "critical", "start_line": 3520, "end_line": 3772}
   ],
   "test_games_lantern_import.py": [
     {"name": "strict_url_canonicalization", "risk": "critical", "start_line": 19, "end_line": 48},
     {"name": "versioned_weapon_model", "risk": "critical", "start_line": 50, "end_line": 82},
     {"name": "bounded_parser_drift_fail_closed", "risk": "critical", "start_line": 83, "end_line": 109},
-    {"name": "malformed_delimiter_budget_and_valid_login_footer", "risk": "critical", "start_line": 110, "end_line": 136}
+    {"name": "malformed_delimiter_budget_and_valid_login_footer", "risk": "critical", "start_line": 110, "end_line": 144}
   ],
   "test_games_lantern_workflow.py": [
     {"name": "live_catalogue_resolution", "risk": "critical", "start_line": 19, "end_line": 115},
     {"name": "exact_five_stat_profile_resolution", "risk": "critical", "start_line": 116, "end_line": 164},
     {"name": "public_class_slug_aliases", "risk": "critical", "start_line": 165, "end_line": 179},
     {"name": "brunt_family_level_weapon_resolution", "risk": "critical", "start_line": 180, "end_line": 230},
-    {"name": "native_family_offer_exact_mark_binding", "risk": "critical", "start_line": 231, "end_line": 310},
-    {"name": "unknown_mark_profile_degrades_to_valid_native_choices", "risk": "critical", "start_line": 311, "end_line": 367},
-    {"name": "localized_perk_and_blessing_resolution", "risk": "critical", "start_line": 368, "end_line": 431},
-    {"name": "canonical_perk_family_wording_drift", "risk": "critical", "start_line": 432, "end_line": 494},
-    {"name": "slot_specific_perk_resolution_and_catalog_failures", "risk": "critical", "start_line": 495, "end_line": 620},
-    {"name": "ambiguous_and_mismatched_builds_fail_closed", "risk": "critical", "start_line": 621, "end_line": 672},
-    {"name": "explicit_weapon_choice_resolution", "risk": "critical", "start_line": 673, "end_line": 687},
-    {"name": "mapped_stat_fallback_preserves_traits_and_requires_review", "risk": "critical", "start_line": 688, "end_line": 737},
-    {"name": "unknown_mark_rejects_duplicate_normalized_incompatible_stats", "risk": "critical", "start_line": 738, "end_line": 743}
+    {"name": "family_name_must_equal_build_family", "risk": "critical", "start_line": 231, "end_line": 241},
+    {"name": "native_family_offer_exact_mark_binding", "risk": "critical", "start_line": 242, "end_line": 323},
+    {"name": "unknown_mark_profile_degrades_to_valid_native_choices", "risk": "critical", "start_line": 324, "end_line": 396},
+    {"name": "localized_perk_and_blessing_resolution", "risk": "critical", "start_line": 397, "end_line": 460},
+    {"name": "canonical_perk_family_wording_drift", "risk": "critical", "start_line": 461, "end_line": 523},
+    {"name": "slot_specific_perk_resolution_and_catalog_failures", "risk": "critical", "start_line": 524, "end_line": 649},
+    {"name": "ambiguous_and_mismatched_builds_fail_closed", "risk": "critical", "start_line": 650, "end_line": 701},
+    {"name": "explicit_weapon_choice_resolution", "risk": "critical", "start_line": 702, "end_line": 716},
+    {"name": "mapped_stat_fallback_preserves_traits_and_requires_review", "risk": "critical", "start_line": 717, "end_line": 766},
+    {"name": "unknown_mark_rejects_duplicate_normalized_incompatible_stats", "risk": "critical", "start_line": 767, "end_line": 772}
   ],
   "test_games_lantern_queue.py": [
     {"name": "serial_queue_transition_and_completion", "risk": "critical", "start_line": 18, "end_line": 101},
@@ -178,14 +183,14 @@
     "test_games_lantern_custom_stats.py": [
       {"name": "identity_bound_exact_profile_and_malformed_rejection", "risk": "critical", "start_line": 1, "end_line": 74}
     ],
-    "test_games_lantern_safety.py": [
-      {"name": "typed_terminal_identity_and_final_reconciliation", "risk": "critical", "start_line": 12, "end_line": 105},
-      {"name": "two_job_state_resource_and_quarantine_matrix", "risk": "critical", "start_line": 106, "end_line": 291},
-        {"name": "bounded_queue_presentation_snapshot", "risk": "high", "start_line": 293, "end_line": 318},
-        {"name": "games_lantern_release_contract_seams", "risk": "critical", "start_line": 319, "end_line": 351}
+  "test_games_lantern_safety.py": [
+    {"name": "typed_terminal_identity_and_final_reconciliation", "risk": "critical", "start_line": 12, "end_line": 105},
+    {"name": "two_job_state_resource_and_quarantine_matrix", "risk": "critical", "start_line": 106, "end_line": 291},
+    {"name": "bounded_queue_presentation_snapshot", "risk": "high", "start_line": 293, "end_line": 318},
+    {"name": "games_lantern_release_contract_seams", "risk": "critical", "start_line": 319, "end_line": 351}
     ],
   "test_games_lantern_inventory_completion.py": [
-    {"name": "family_finished_skip_duplicate_fallback_and_two_slot_resume", "risk": "critical", "start_line": 1, "end_line": 328}
+    {"name": "family_finished_skip_duplicate_fallback_and_two_slot_resume", "risk": "critical", "start_line": 1, "end_line": 336}
     ],
   "test_games_lantern_queue_ui.py": [
     {"name": "active_queue_lifecycle_locked_target_and_section_order_ui", "risk": "high", "start_line": 11, "end_line": 136},
@@ -198,14 +203,14 @@
     {"name": "bounded_transport_timeout_status_size_and_cancel", "risk": "critical", "start_line": 10, "end_line": 212}
     ],
   "test_games_lantern_import_controller.py": [
-    {"name": "atomic_import_lifecycle_stale_callback_and_duplicate_paste_guard", "risk": "critical", "start_line": 11, "end_line": 123},
-    {"name": "explicit_ambiguous_weapon_choice", "risk": "critical", "start_line": 124, "end_line": 166},
-    {"name": "invalid_clipboard_and_transport_failure_diagnostics", "risk": "critical", "start_line": 167, "end_line": 203},
-    {"name": "canonical_archetype_mismatch_diagnostics", "risk": "critical", "start_line": 204, "end_line": 216},
-    {"name": "character_switch_settlement_fails_before_resolution", "risk": "critical", "start_line": 217, "end_line": 249},
-    {"name": "native_store_settlement_and_catalog_revalidation", "risk": "critical", "start_line": 251, "end_line": 318},
-    {"name": "presentation_cache_release_on_cancel_and_clear", "risk": "high", "start_line": 319, "end_line": 334},
-    {"name": "bounded_wait_deadline_cancel_retry_and_late_catalogue", "risk": "critical", "start_line": 335, "end_line": 369}
+    {"name": "atomic_import_lifecycle_stale_callback_and_duplicate_paste_guard", "risk": "critical", "start_line": 11, "end_line": 130},
+    {"name": "explicit_ambiguous_weapon_choice", "risk": "critical", "start_line": 131, "end_line": 173},
+    {"name": "invalid_clipboard_and_transport_failure_diagnostics", "risk": "critical", "start_line": 174, "end_line": 210},
+    {"name": "canonical_archetype_mismatch_diagnostics", "risk": "critical", "start_line": 211, "end_line": 223},
+    {"name": "character_switch_settlement_fails_before_resolution", "risk": "critical", "start_line": 224, "end_line": 256},
+    {"name": "native_store_settlement_and_catalog_revalidation", "risk": "critical", "start_line": 258, "end_line": 325},
+    {"name": "presentation_cache_release_on_cancel_and_clear", "risk": "high", "start_line": 326, "end_line": 341},
+    {"name": "bounded_wait_deadline_cancel_retry_and_late_catalogue", "risk": "critical", "start_line": 342, "end_line": 376}
     ],
     "test_games_lantern_compatibility.py": [
       {"name": "optional_mod_lifecycle_admission_and_four_run_soak", "risk": "critical", "start_line": 1, "end_line": 176}

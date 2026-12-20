@@ -131,6 +131,14 @@ def main() -> None:
     assert parser.parse(hostile) == (None, "incomplete_weapon_identity")
     assert time.perf_counter() - started < 2.0
 
+    # Blessing openers whose </div> never comes make the trait scan quadratic in
+    # the card size; a card over 64 KB is refused before any trait pattern runs.
+    started = time.perf_counter()
+    bloated = html.replace("weapon_box_bottom.webp", "weapon_trait_1.webp/><div>" * 4000 + "weapon_box_bottom.webp", 1)
+    assert parser.parse(bloated) == (None, "weapon_card_too_large")
+    assert time.perf_counter() - started < 0.5
+    assert len(parser.parse(html.replace("weapon_box_bottom.webp", " " * 60000 + "weapon_box_bottom.webp", 1))["weapons"]) == 2
+
 
 if __name__ == "__main__":
     main()

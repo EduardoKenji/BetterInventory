@@ -10,6 +10,8 @@ Parser.MAX_WEAPONS = 16
 Parser.MAX_STATS = 16
 Parser.MAX_PERKS = 4
 Parser.MAX_BLESSINGS = 4
+-- The trait patterns rescan a card per match (quadratic); real cards are a few KB.
+Parser.MAX_CARD_BYTES = 64 * 1024
 
 local function trim(value)
 	if type(value) ~= "string" then
@@ -241,6 +243,9 @@ function Parser.parse(html)
 		local next_open = html:find(opener, content_start + 1, true)
 		if not closing or next_open and next_open < closing then
 			return nil, "incomplete_weapon_card"
+		end
+		if closing - content_start - 1 > Parser.MAX_CARD_BYTES then
+			return nil, "weapon_card_too_large"
 		end
 		local block = html:sub(content_start + 1, closing - 1)
 		cursor = closing_end + 1

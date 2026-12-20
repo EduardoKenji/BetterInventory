@@ -97,9 +97,14 @@ def main() -> None:
     set_inventory([item("gear-only-sibling", "mark-sibling")])
     assert controller._completed_imported_job_result(controller, melee)["gear_id"] == "gear-only-sibling"
 
+    # A job bound to one mark still skips for a finished, even equipped, sibling
+    # mark: a mark switch is free, so a duplicate craft would waste the run.
     exact_mark_job = to_lua(job("melee"))
     exact_mark_job["offer"]["family_mark_selection"] = True
-    assert controller._completed_imported_job_result(controller, exact_mark_job) is None
+    set_inventory([item("gear-equipped-sibling", "mark-sibling", equipped=True)])
+    decision, skipped = controller._imported_job_inventory_decision(controller, exact_mark_job)
+    assert decision == "skip" and skipped["gear_id"] == "gear-equipped-sibling"
+    assert skipped["candidate"]["master_id"] == "mark-sibling"
     set_inventory([item("gear-exact-mark", "mark-exact")])
     assert controller._completed_imported_job_result(controller, exact_mark_job)["gear_id"] == "gear-exact-mark"
 
@@ -233,6 +238,9 @@ def main() -> None:
     assert controller._verify_imported_result(controller, prefix_result, melee, 1) is True
     verified, reason = controller._verify_imported_result(controller, prefix_result, exact_mark_job, 1)
     assert verified is False and "weapon mark" in reason
+    # A skipped (already owned) weapon counts in any mark of the family.
+    skipped_result = to_lua({"character_id": "character-1", "gear_id": "gear-prefix", "completion_source": "inventory_complete"})
+    assert controller._verify_imported_result(controller, skipped_result, exact_mark_job, 1) is True
 
     exact["parent_pattern"] = "other-pattern"
     set_inventory([exact])

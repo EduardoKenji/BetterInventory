@@ -723,6 +723,15 @@ function Planner.build(snapshot, config)
 		append_reason(reasons, "dump-stat target must be between 1 and 100")
 	end
 
+	-- Level-500 stats total 380 with each at most 80, so a dump stat always rolls 60-80.
+	-- An unreachable target would spend the whole cap; First Weapon accepts any roll.
+	local dump_floor_unreachable = normalized.dump_target < CUSTOM_STAT_MIN
+	local dump_exact_unreachable = normalized.dump_comparison == "exact" and normalized.dump_target > CUSTOM_STAT_MAX
+
+	if not normalized.custom_stats_enabled and normalized.acquisition_mode ~= "first_weapon" and (dump_floor_unreachable or dump_exact_unreachable) then
+		append_reason(reasons, string.format("dump-stat target %s can never roll: level-500 dump stats are always %d-%d", tostring(normalized.dump_target), CUSTOM_STAT_MIN, CUSTOM_STAT_MAX))
+	end
+
 	if not normalized.cap_by_dockets and not normalized.cap_by_max_purchases then
 		append_reason(reasons, "enable at least one acquisition cap")
 	end

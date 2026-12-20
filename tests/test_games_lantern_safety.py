@@ -346,7 +346,7 @@ def main() -> None:
     assert ":snapshot()" not in busy_body
     assert panel.count("_games_lantern_cost_authority()") == 2
     assert "aggregate_confirmation_stale" in facade
-    assert "perfectly crafted family-equivalent weapon already exists" in facade
+    assert "localize(\"auto_crafter_queue_job_skipped\")" in facade and "owned.master_id" in facade
     assert "_poll_interval_seconds" in transport
     assert "taskkill /PID" in windows
 

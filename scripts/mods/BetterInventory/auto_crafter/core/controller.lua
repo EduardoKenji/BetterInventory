@@ -382,7 +382,6 @@ function Controller.new(dependencies)
 		auto_crafter_defer_bad_weapon_processing = true,
 		auto_crafter_consecrate_transcendent = true,
 		auto_crafter_level_mastery_20 = true,
-		auto_crafter_request_mode = true,
 		auto_crafter_upgrade_expertise_500 = true,
 		auto_crafter_reuse_inventory_base = true,
 		auto_crafter_include_favorite_inventory_bases = true,
@@ -680,7 +679,8 @@ function Controller.new(dependencies)
 			level_mastery_20 = setting("auto_crafter_level_mastery_20", true),
 			change_perks = setting("auto_crafter_change_perks", true),
 			change_blessings = setting("auto_crafter_change_blessings", true),
-			request_mode = setting("auto_crafter_request_mode", "sequential"),
+			-- Retired option: an old saved "parallel" value must neither block nor change crafting.
+			request_mode = "sequential",
 			upgrade_expertise_500 = setting("auto_crafter_upgrade_expertise_500", true),
 			reuse_inventory_base = setting("auto_crafter_reuse_inventory_base", true),
 			include_favorite_inventory_bases = setting("auto_crafter_include_favorite_inventory_bases", true),
@@ -2829,7 +2829,9 @@ function Controller.new(dependencies)
 			local selected_key = native_selected_key()
 			local run_job = run_is_active() and self._run_imported_job
 
-			if run_job and selected_key ~= offer_key(run_job.offer) then
+			if selected_key == nil then
+				-- Brunt previews nothing until its store fetch settles (vendor_view_base): still loading, not a change.
+			elseif run_job and selected_key ~= offer_key(run_job.offer) then
 				-- A spending run fails closed: moving Brunt off the run's own offer stops it.
 				self._selected_native_key = selected_key
 				self:_stop_active_run("selected_weapon_changed")
@@ -2896,6 +2898,11 @@ function Controller.new(dependencies)
 			imported_job = self._imported_job,
 			run_imported_job = self._run_imported_job,
 		}
+	end
+
+	-- The offer Brunt must keep selected while a run is active, so a reopened Brunt can be pointed back at it.
+	function self:active_run_offer()
+		return run_is_active() and (self._run_imported_job and self._run_imported_job.offer or self._search and self._search.raw_offer) or nil
 	end
 
 	function self:is_busy()
