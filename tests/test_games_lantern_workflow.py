@@ -228,6 +228,17 @@ def main() -> None:
     assert skitarius_identity["jobs"][2]["master_id"].endswith("phosphor_pistol_p1_m1")
     assert skitarius_identity["jobs"][1]["dump_stat"].endswith("cleave_damage_and_targets_stat")
 
+    # A Brunt family must equal the build's family, not merely contain it:
+    # Games Lantern's "Heavy Stubber" is never the "Twin-Linked Heavy Stubber".
+    stubber_build = to_lua({"display_name": "Foe-Rend Mk II Heavy Stubber", "external_family_slug": "heavy-stubber", "external_mark_slug": "foe-rend-mk-ii"})
+    twin_linked = to_lua({"display_name": "Twin-Linked Heavy Stubber", "sub_display_name": "Achlys Mk I", "master_id": "content/items/weapons/player/ranged/ogryn_heavystubber_p1_m1"})
+    heavy_stubber = to_lua({"display_name": "Heavy Stubber", "sub_display_name": "Foe-Rend Mk II", "master_id": "content/items/weapons/player/ranged/ogryn_heavystubber_p2_m2"})
+    assert resolver._test.match_score(stubber_build, twin_linked) == 0
+    assert resolver._test.match_score(stubber_build, heavy_stubber) == 300
+    power_sword_build = to_lua({"display_name": "Deimos Mk IV Power Sword", "external_family_slug": "power-sword", "external_mark_slug": "deimos-mk-iv"})
+    assert resolver._test.match_score(power_sword_build, to_lua({"display_name": "Mechanicus Power Sword", "master_id": "m"})) == 0
+    assert resolver._test.match_score(power_sword_build, to_lua({"display_name": "Power Sword", "master_id": "m"})) == 250
+
     # Brunt's backend exposes one raw offer per mark while its native grid only
     # exposes one family representative. Bind both imported jobs to the visible
     # purchase offer without losing the exact Games Lantern mark.
@@ -255,7 +266,9 @@ def main() -> None:
         ],
     }
     visible_cleaver = dict(cleaver_mark, display_name="Cleaver", sub_display_name="Krourk Mk VI", master_id="content/items/weapons/player/melee/ogryn_combatblade_p1_m1", offer_id="visible-cleaver", marks=[cleaver_mark])
-    hidden_cleaver = dict(cleaver_mark, offer_id="hidden-cleaver")
+    # Live mark offers carry the lore family name and put the mark in sub_display_name
+    # (Items.weapon_card_display_name / weapon_card_sub_display_name).
+    hidden_cleaver = dict(cleaver_mark, display_name="Cleaver", sub_display_name="Krourk Mk IV", offer_id="hidden-cleaver")
     visible_gauntlet = dict(gauntlet_mark, display_name="Grenadier Gauntlet", master_id="content/items/weapons/player/ranged/ogryn_gauntlet_p1_m1", offer_id="visible-gauntlet", marks=[gauntlet_mark])
     hidden_gauntlet = dict(gauntlet_mark, offer_id="hidden-gauntlet")
     ogryn_model = to_lua({
@@ -357,13 +370,29 @@ def main() -> None:
             "blessings": [{"id": "ranged_blessing_a", "display_name": "Ranged Blessing A", "tiers": [{"tier": 4}]}, {"id": "ranged_blessing_b", "display_name": "Ranged Blessing B", "tiers": [{"tier": 4}]}],
         },
     })
-    adjusted_build, reason = resolver.attach_catalogs(adjusted_identity, adjusted_catalogs, ogryn_context)
+    # Perks and blessings are never substituted: a fallback mark's catalogue
+    # entries are unrelated to the build, so unresolved traits fail closed.
+    adjusted_build, reason = resolver.attach_catalogs(adjusted_identity, adjusted_catalogs, ogryn_context)[:2]
+    assert adjusted_build is None
+    assert reason == "perk_unavailable_slot_1_1", reason
+    ogryn_model["weapons"][1]["perks"] = to_lua([{"label": "Fallback Perk A"}, {"label": "Fallback Perk B"}])
+    adjusted_identity, reason = resolver.resolve_identities(ogryn_model, ogryn_context)
+    adjusted_build, reason = resolver.attach_catalogs(adjusted_identity, adjusted_catalogs, ogryn_context)[:2]
+    assert adjusted_build is None
+    assert reason == "blessing_unavailable_slot_1_1", reason
+    ogryn_model["weapons"][1]["blessings"] = to_lua([{"label": "Fallback Blessing A"}, {"label": "Future Blessing B"}])
+    adjusted_identity, reason = resolver.resolve_identities(ogryn_model, ogryn_context)
+    adjusted_build, reason = resolver.attach_catalogs(adjusted_identity, adjusted_catalogs, ogryn_context)[:2]
+    assert adjusted_build is None, "a resolved first blessing must not let the second be substituted"
+    assert reason == "blessing_unavailable_slot_2_1", reason
+    ogryn_model["weapons"][1]["blessings"] = to_lua([{"label": "Fallback Blessing A"}, {"label": "Fallback Blessing B"}])
+    adjusted_identity, reason = resolver.resolve_identities(ogryn_model, ogryn_context)
+    adjusted_build, reason = resolver.attach_catalogs(adjusted_identity, adjusted_catalogs, ogryn_context)[:2]
     assert adjusted_build is not None, reason
     adjusted_job = adjusted_build["jobs"][1]
-    assert adjusted_job["perks"][1]["id"] == "fallback_perk_a"
-    assert adjusted_job["blessings"][1]["id"] == "fallback_blessing_a"
-    assert adjusted_job["mark_fallback"]["adjustments"]["perks"] == "perk_unavailable_slot_1"
-    assert adjusted_job["mark_fallback"]["adjustments"]["blessings"] == "blessing_unavailable_slot_1"
+    assert [adjusted_job["perks"][i]["id"] for i in (1, 2)] == ["fallback_perk_a", "fallback_perk_b"]
+    assert [adjusted_job["blessings"][i]["id"] for i in (1, 2)] == ["fallback_blessing_a", "fallback_blessing_b"]
+    assert "perks" not in adjusted_job["mark_fallback"]["adjustments"] and "blessings" not in adjusted_job["mark_fallback"]["adjustments"]
 
     # Live crafting catalogues expose perk master IDs plus localization keys,
     # while Games Lantern exposes rendered text. Blessings additionally expose

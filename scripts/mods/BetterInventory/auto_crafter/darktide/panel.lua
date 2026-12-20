@@ -547,6 +547,14 @@ function Panel.new(dependencies)
 		return text
 	end
 
+	-- Common phases read as short text (auto_crafter_phase_<id>, "_inflight" dropped); others keep the raw id.
+	local function phase_text(phase)
+		local key = "auto_crafter_phase_" .. (tostring(phase):gsub("_inflight$", ""))
+		local text = localize(key)
+
+		return text ~= key and text or phase
+	end
+
 	local function log(level, message)
 		local logger = self._logger and self._logger[level]
 
@@ -1710,9 +1718,9 @@ function Panel.new(dependencies)
 			self:_entry(localize("auto_crafter_panel_title"), "", {
 				variant = "title",
 			}),
-			self:_entry(localize("auto_crafter_panel_status"), self._phase or value_text(snapshot and snapshot.phase, "idle"), {
+			self:_entry(localize("auto_crafter_panel_status"), phase_text(self._phase or value_text(snapshot and snapshot.phase, "idle")), {
 				refresh = function(widget)
-					widget.content.detail = self._phase or value_text(self._controller_state and self._controller_state.phase, "idle")
+					widget.content.detail = phase_text(self._phase or value_text(self._controller_state and self._controller_state.phase, "idle"))
 				end,
 			}),
 			self:_entry(localize("auto_crafter_panel_inventory"), string.format("%s: %s  |  %s: %s", localize("auto_crafter_panel_offers"), value_text(store.offer_count, "?"), localize("auto_crafter_panel_gear"), value_text(snapshot and snapshot.gear and snapshot.gear.item_count, "?"))),

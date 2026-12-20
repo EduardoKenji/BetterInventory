@@ -121,6 +121,13 @@ def main() -> None:
     assert stale(to_lua({}), None) is False
     assert len(installed) == 1
 
+    # The store-changed notice says to clear the queue and paste again: a
+    # same-URL paste is "already_current", but clearing forgets the URL.
+    assert controller.paste(controller) == (True, "already_current")
+    assert controller.clear(controller) is True
+    assert controller.paste(controller) is True
+    assert len(transport_starts) == 3
+
     # Ambiguous live weapon cards require an explicit valid choice, then
     # continue the same generation into catalogue resolution.
     chooser_callbacks = []

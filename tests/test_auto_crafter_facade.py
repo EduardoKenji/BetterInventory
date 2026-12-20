@@ -80,7 +80,7 @@ def main() -> None:
     assert "native_store_ready = native_store_ready" in source
     assert 'native_store_reason = type(layout) ~= "table"' in source
     assert "games_lantern_import:is_busy()" in source
-    assert "Brunt's Armoury changed after this build was imported" in source
+    assert 'localize("auto_crafter_import_store_changed")' in source and "Paste the build again" not in source
 
     # DMF log methods pass their first payload through string.format. Imported
     # perk/blessing labels contain literal percent signs, so runtime text must
@@ -247,6 +247,48 @@ def main() -> None:
         local pasted, reason = paste()
         assert(pasted == false and reason == "auto_crafter_busy", tostring(reason))
         assert(#calls == 0, "a rejected import must not clear the queue")
+        ''',
+        paste_facade,
+    )
+
+    # A fallback or First Weapon acceptance is never announced as a match, and the
+    # HUD search line follows the acquisition mode.
+    paste_lua.execute(
+        r'''
+        local facade = ...
+        local function upvalue(fn, name)
+            local index = 1
+            while true do
+                local found, current = debug.getupvalue(fn, index)
+                if not found then error("missing upvalue " .. name) end
+                if found == name then return current end
+                index = index + 1
+            end
+        end
+        local notices = {}
+        Managers = {event = {trigger = function(_, _, _, data) notices[#notices + 1] = data.line_2 end}}
+        local rep = upvalue(facade.configure, "reporter")(nil)
+        local candidate = {display_name = "Weapon", dump_stat = 70}
+        rep:emit("purchase_search_complete", {fallback = true, reason = "search_max_purchases", candidate = candidate})
+        rep:emit("purchase_search_complete", {fallback = true, reason = "first_weapon", candidate = candidate})
+        rep:emit("purchase_search_complete", {candidate = candidate})
+        assert(notices[1] == "auto_crafter_fallback_accepted", tostring(notices[1]))
+        assert(notices[2] == "auto_crafter_first_weapon_accepted", tostring(notices[2]))
+        assert(string.find(notices[3], "Found matching weapon: ", 1, true) == 1, tostring(notices[3]))
+        Managers = nil
+
+        local rebuild = upvalue(facade.update, "rebuild_hud_lines")
+        for index = 1, math.huge do
+            local name = debug.getupvalue(rebuild, index)
+            if name == nil then break end
+            -- The stub HudPolicy lacks completion helpers; the HUD falls back without one.
+            if name == "HudPolicy" then debug.setupvalue(rebuild, index, nil) end
+        end
+        rebuild({search = {running = true, acquisition_mode = "first_weapon"}})
+        assert(string.find(facade.hud_presentation(), "auto_crafter_hud_buying_first_weapon", 1, true), facade.hud_presentation())
+        rebuild({search = {running = true, acquisition_mode = "target_search"}})
+        assert(string.find(facade.hud_presentation(), "auto_crafter_hud_searching_target", 1, true), facade.hud_presentation())
+        assert(not string.find(facade.hud_presentation(), "perfect dump-stat", 1, true))
         ''',
         paste_facade,
     )
@@ -423,6 +465,137 @@ def main() -> None:
             (PROJECT_ROOT / "scripts" / "mods" / "BetterInventory").as_posix(),
             target_state,
         )
+
+    # Reopening Brunt during a background run: its preview is empty until the
+    # store fetch settles, then shows the first offer. The host points Brunt back
+    # at the run's offer, and the run's selection poll waits until it is shown.
+    reopen_lua = LuaRuntime(unpack_returned_tuples=True)
+    reopen_facade = reopen_lua.execute(source, name=str(FACADE_PATH))
+    reopen_lua.execute(
+        r'''
+        local facade, root = ...
+        package.preload["scripts/foundation/utilities/promise"] = function() return {} end
+        local function upvalue(name)
+            local index = 1
+            while true do
+                local found, current = debug.getupvalue(facade.update, index)
+                if not found then error("missing upvalue " .. name) end
+                if found == name then return current end
+                index = index + 1
+            end
+        end
+        local function resolved(value)
+            local promise = {}
+            function promise:next(callback)
+                local result = callback(value)
+                if type(result) == "table" and type(result.next) == "function" then return result end
+                return resolved(result)
+            end
+            function promise:catch() return self end
+            return promise
+        end
+        local purchase = {}
+        function purchase:next(callback) self.next_callback = callback return self end
+        function purchase:catch(callback) self.catch_callback = callback return self end
+        local function offer(id)
+            return {
+                offer_id = id, master_id = "weapon-" .. id, parent_pattern = "pattern-1",
+                display_name = "Test Weapon", price_amount = 100, price_type = "credits",
+                base_stats = {{name = "damage_stat", display_name_key = "loc_stats_display_damage_stat"}},
+            }
+        end
+        local backend = {purchases = 0}
+        function backend:probe_snapshot()
+            return resolved({
+                character_id = "character-1",
+                store = {available = true, offer_count = 2, offers = {offer("offer-1"), offer("offer-2")}},
+                wallets = {currencies = {credits = {amount = 10000}}},
+                gear = {available = true, item_count = 0, items = {}},
+            })
+        end
+        function backend:discover_weapon_catalog() return resolved({available = true, perks = {}, blessings = {}}) end
+        function backend:purchase_offer() self.purchases = self.purchases + 1 return purchase end
+        local context = {
+            current_character_id = function() return "character-1" end,
+            is_valid_brunt_view = function(_, view) return view ~= nil end,
+            is_runtime_valid = function() return true end,
+        }
+        local values = {
+            auto_crafter_enable = true, auto_crafter_buy_until_target = true,
+            auto_crafter_target_dump_stat = "damage_stat", auto_crafter_dump_stat_target = 60,
+            auto_crafter_dump_stat_comparison = "exact", auto_crafter_cap_by_dockets = false,
+            auto_crafter_cap_by_max_purchases = true, auto_crafter_max_purchases = 5,
+            auto_crafter_best_candidate_fallback = false, auto_crafter_defer_bad_weapon_processing = false,
+            auto_crafter_favorite_result = false, auto_crafter_level_mastery_20 = false,
+            auto_crafter_request_mode = "sequential", auto_crafter_reuse_inventory_base = false,
+            auto_crafter_consecrate_transcendent = false, auto_crafter_upgrade_expertise_500 = false,
+            auto_crafter_allocate_mastery_points = false, auto_crafter_change_perks = false,
+            auto_crafter_change_blessings = false,
+        }
+        local real = {}
+        for _, name in ipairs({"core/controller", "core/hud_policy", "core/candidate_policy", "core/mastery_policy", "core/phase3_workflow", "core/phase4_workflow", "core/inventory_workflow", "core/imported_queue_workflow", "core/planner", "games_lantern/selection_coordinator"}) do
+            real["auto_crafter/" .. name] = true
+        end
+        local stubs = {
+            ["auto_crafter/darktide/backend"] = {new = function() return backend end},
+            ["auto_crafter/darktide/context"] = {new = function() return context end},
+        }
+        local mod = {
+            io_dofile = function(_, path)
+                local relative = string.gsub(path, "^BetterInventory/scripts/mods/BetterInventory/", "")
+                if real[relative] then return dofile(root .. "/" .. relative .. ".lua") end
+                return stubs[relative] or false
+            end,
+            get = function(_, id) return values[id] end,
+            info = function() end,
+            error = function() end,
+            localize = function(_, id) return id end,
+        }
+        local function native(id) return {offerId = id, masterId = "weapon-" .. id} end
+        assert(facade.configure({
+            mod = mod,
+            account_operation = {acquire = function() return 7 end, is_current = function() return true end, release = function() return true end},
+            get_selected_offer = function(view) return view and view.previewed end,
+            get_selected_offer_snapshot = function(view)
+                local selected = view and view.previewed
+                return selected and {offer_id = selected.offerId, master_id = selected.masterId} or nil
+            end,
+            select_offer = function(view, wanted)
+                if not view.loaded then return false, "offer_not_in_native_store" end
+                if view.tab_pending then view.tab_pending = false return false, "tab_switch_pending" end
+                view.previewed = native(wanted.offer_id or wanted.offerId)
+                return true
+            end,
+        }) == true, "real Auto Crafter must configure")
+        local controller = upvalue("controller")
+        local first = {previewed = native("offer-1"), loaded = true}
+        assert(facade.on_brunt_view_ready(first) == true)
+        for _ = 1, 4 do facade.update(0.5) end
+        assert(controller:start_purchase_search() == true and backend.purchases == 1)
+        facade.on_view_closed(first)
+        assert(controller:snapshot().search.running == true)
+
+        local reopened = {loaded = false, tab_pending = true}
+        facade.on_brunt_view_ready(reopened)
+        facade.update(0.6)
+        assert(controller:snapshot().search.running == true, "a loading Brunt must not stop the run: " .. tostring(controller:snapshot().phase))
+        -- The store fetch settles on the first offer; the run's offer needs one more tab-switch frame.
+        reopened.loaded = true
+        reopened.previewed = native("offer-2")
+        facade.update(0.6)
+        assert(controller:snapshot().search.running == true, "re-selection in progress must not stop the run: " .. tostring(controller:snapshot().phase))
+        facade.update(0.6)
+        assert(reopened.previewed.offerId == "offer-1", "the run's offer must be re-selected")
+        facade.update(0.6)
+        assert(controller:snapshot().search.running == true, tostring(controller:snapshot().phase))
+        -- Once shown, moving Brunt off the run's offer still stops it.
+        reopened.previewed = native("offer-2")
+        facade.update(0.6)
+        assert(controller:snapshot().search.running == false, "a real selection change must still stop the run")
+        ''',
+        reopen_facade,
+        (PROJECT_ROOT / "scripts" / "mods" / "BetterInventory").as_posix(),
+    )
 
     print("Auto Crafter facade crash-containment checks passed.")
 

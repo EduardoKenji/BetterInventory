@@ -955,6 +955,81 @@ local localization = {
 	auto_crafter_probe_failed = {
 		en = "Read-only Brunt probe failed",
 	},
+	auto_crafter_phase_search_purchase = {
+		en = "Buying weapons",
+	},
+	auto_crafter_phase_phase3_search_purchase = {
+		en = "Buying weapons",
+	},
+	auto_crafter_phase_purchase = {
+		en = "Buying a weapon",
+	},
+	auto_crafter_phase_search_complete = {
+		en = "Target weapon found",
+	},
+	auto_crafter_phase_search_fallback_selected = {
+		en = "Closest weapon selected",
+	},
+	auto_crafter_phase_mastery_upgrade_batch = {
+		en = "Upgrading mastery fodder",
+	},
+	auto_crafter_phase_mastery_sacrifice_batch = {
+		en = "Sacrificing weapons for mastery",
+	},
+	auto_crafter_phase_phase4_consecrate = {
+		en = "Consecrating to Transcendent",
+	},
+	auto_crafter_phase_phase4_expertise = {
+		en = "Upgrading weapon level",
+	},
+	auto_crafter_phase_phase4_switch_mark = {
+		en = "Switching weapon mark",
+	},
+	auto_crafter_phase_phase4_final_reconcile = {
+		en = "Verifying final weapon",
+	},
+	auto_crafter_phase_phase4_complete = {
+		en = "Crafting complete",
+	},
+	auto_crafter_phase_user_stopped = {
+		en = "Stopped by user",
+	},
+	auto_crafter_phase_search_docket_cap = {
+		en = "Stopped: Ordo dockets limit",
+	},
+	auto_crafter_phase_search_max_purchases = {
+		en = "Stopped: purchase limit",
+	},
+	auto_crafter_phase_search_insufficient_dockets = {
+		en = "Stopped: not enough Ordo dockets",
+	},
+	auto_crafter_phase_selected_weapon_changed = {
+		en = "Stopped: weapon selection changed",
+	},
+	auto_crafter_phase_operation_failed = {
+		en = "Operation failed",
+	},
+	auto_crafter_fallback_accepted = {
+		en = "No exact match was found. Crafting the closest weapon instead: %%s",
+	},
+	auto_crafter_first_weapon_accepted = {
+		en = "Bought the first weapon as the crafting base: %%s",
+	},
+	auto_crafter_hud_searching_target = {
+		en = "Searching Brunt's Armoury for a weapon matching the target stats",
+	},
+	auto_crafter_hud_buying_first_weapon = {
+		en = "Buying the first Brunt's Armoury weapon as the crafting base",
+	},
+	auto_crafter_import_store_changed = {
+		en = "Brunt's Armoury changed after this build was imported. Clear the queue, then paste the build again to refresh its weapon offers.",
+	},
+	auto_crafter_queue_job_skipped = {
+		en = "Skipped %%s weapon (%%s): you already own a perfectly crafted family-equivalent weapon (%%s). Switch its mark if you want a different one.",
+	},
+	auto_crafter_stop_selected_weapon_changed = {
+		en = "Crafting stopped because a different weapon was selected in Brunt's Armoury. Keep the crafting weapon selected while a run is active.",
+	},
 	auto_crafter_panel_title = {
 		en = "Auto Crafter Helper",
 	},

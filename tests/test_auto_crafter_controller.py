@@ -403,6 +403,33 @@ def main() -> None:
 			assert(#state.items == 1 and state.items[1].gear_id == target.gear_id)
 		end
 
+		-- Stop reaches a fodder rarity-upgrade batch that is still sending:
+		-- the batch asks the run before each request (one request per gear).
+		do
+			local target = summarized_item("gear-stop-target", 2, 60)
+			local miss_a = summarized_item("gear-stop-a", 0, 55)
+			local miss_b = summarized_item("gear-stop-b", 0, 56)
+			local backend = {}
+			function backend:probe_snapshot() return resolved(snapshot_with_items({target, miss_a, miss_b})) end
+			function backend:upgrade_weapon_rarities(_, should_continue)
+				self.should_continue = should_continue
+				return pending()
+			end
+			local controller = Controller.new({backend = backend, planner = Planner, context = context(), settings = base_settings({auto_crafter_level_mastery_20 = true, auto_crafter_defer_bad_weapon_processing = true}), reporter = reports(), get_selected_offer = function() return CurrentOffer end})
+			controller._snapshot = backend:probe_snapshot().value
+			controller._search = {dump_stat = "damage_stat", running = true, target_dump = 60}
+			controller._phase3 = {
+				current = {mastery_id = "pattern-1", current_xp = 0, mastery_level = 3, claimed_level = 2},
+				current_data = {mastery_id = "pattern-1", current_xp = 0, mastery_level = 3, claimed_level = 2},
+				defer_bad_processing = true, deferred_candidates = {miss_a, miss_b}, deferred_index = 1, fodder_count = 0,
+				running = true, target_candidate = target,
+			}
+			assert(controller:_phase3_process_deferred(0, controller._phase3.current) == true)
+			assert(type(backend.should_continue) == "function" and backend.should_continue() == true)
+			assert(controller:stop_active_run() == true)
+			assert(backend.should_continue() == false)
+		end
+
 		-- Post-target purchases remain wallet-ordered after a Damage 80 target has
 		-- consumed the acquisition cap. Extraction waits for every upgrade/read.
 		do
@@ -595,6 +622,24 @@ def main() -> None:
 			assert(controller:snapshot().phase == "idle", "mismatch phase " .. tostring(controller:snapshot().phase))
         end
 
+		-- The request-mode option is retired: an old saved parallel value neither
+		-- blocks preflight nor changes the plan, and changing it never stops a run.
+		do
+			local backend = {purchase_promise = pending()}
+			function backend:purchase_offer(_) return self.purchase_promise end
+			CurrentOffer = raw_offer()
+			local settings = base_settings({auto_crafter_request_mode = "experimental_parallel_mutations"})
+			local controller = Controller.new({backend = backend, planner = Planner, context = context(), settings = settings, reporter = reports(), get_selected_offer = function() return CurrentOffer end})
+			controller._snapshot = snapshot_with(nil)
+			controller._active_view = {}
+			controller._view_is_valid = true
+			assert(controller:start_purchase_search() == true)
+			assert(controller:snapshot().plan.mode == "sequential")
+			settings.values.auto_crafter_request_mode = "parallel_reads"
+			controller:on_setting_changed("auto_crafter_request_mode")
+			assert(controller:snapshot().search.running == true)
+		end
+
 		-- Closing Brunt detaches UI only; frozen search continues in Morningstar.
 		do
 			local state = {item = nil}
@@ -618,6 +663,18 @@ def main() -> None:
 			assert(controller:on_setting_changed("auto_crafter_target_dump_stat") == true)
 			assert(controller:on_setting_changed("auto_crafter_dump_stat_target") == true)
 			assert(controller:snapshot().search.running == true)
+			-- Reopening Brunt: its preview is empty until the store fetch settles. That is
+			-- loading, not a selection change, and the host re-selects the run's offer.
+			CurrentOffer = nil
+			local reopened = {}
+			assert(controller:on_brunt_view_ready(reopened) == true)
+			controller:update(0.6)
+			assert(controller:snapshot().search.running == true, tostring(controller:snapshot().phase))
+			assert(controller:active_run_offer().offerId == "offer-1")
+			CurrentOffer = raw_offer()
+			controller:update(0.6)
+			assert(controller:snapshot().search.running == true, tostring(controller:snapshot().phase))
+			assert(controller:on_view_closed(reopened) == true)
 			state.item = summarized_item("gear-background", 0, 60)
 			backend.purchase_promise.next_callback({items = {state.item}})
 			assert(controller:snapshot().search.running == false)

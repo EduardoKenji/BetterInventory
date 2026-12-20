@@ -185,12 +185,42 @@ local function slot_matches(offer, slot, classify_offer)
 	return identity:find("/ranged/", 1, true) ~= nil or identity:find("slot_secondary", 1, true) ~= nil
 end
 
+-- The offer's family name must equal the build's family, not merely contain it:
+-- "Heavy Stubber" must never resolve to "Twin-Linked Heavy Stubber". Some
+-- snapshots prefix the mark to the family name, so mark words may appear too.
+local function family_matches(external, offer, localize_offer_label)
+	local name = localized_offer_label(localize_offer_label, offer and offer.display_name)
+
+	if name == "" then
+		name = text(offer and offer.display_name)
+	end
+
+	if not contains_all(name, tokens(external and external.external_family_slug)) then
+		return false
+	end
+
+	local allowed = token_set(table.concat({
+		text(external.external_family_slug),
+		text(external.external_mark_slug),
+		text(offer.sub_display_name),
+		localized_offer_label(localize_offer_label, offer.sub_display_name),
+	}, " "))
+
+	for _, token in ipairs(tokens(name)) do
+		if not allowed[token] then
+			return false
+		end
+	end
+
+	return true
+end
+
 local function match_score(external, offer, localize_offer_label)
-	local family = tokens(external and external.external_family_slug)
+	local family = family_matches(external, offer, localize_offer_label)
 	local mark = tokens(external and external.external_mark_slug)
 	local candidate_text = offer_text(offer, localize_offer_label)
 
-	if contains_all(candidate_text, family) and contains_all(candidate_text, mark) then
+	if family and contains_all(candidate_text, mark) then
 		return 300
 	end
 
@@ -200,7 +230,7 @@ local function match_score(external, offer, localize_offer_label)
 	-- simply "Paired Transonic Blades".  A family match is authoritative at
 	-- this boundary; if more than one live offer matches, resolve_weapon keeps
 	-- failing closed as ambiguous instead of guessing.
-	if contains_all(candidate_text, family) then
+	if family then
 		return 250
 	end
 
@@ -892,45 +922,6 @@ local function resolve_traits(external_values, entries, kind, localize_trait_lab
 	return result, nil
 end
 
-local function fallback_traits(entries, kind, localize_trait_label, slot)
-	local result = {}
-	local seen = {}
-
-	for _, entry in ipairs(entries or {}) do
-		local id = entry and entry.id
-		local entry_slot = kind == "perk" and trait_slot(entry) or nil
-		local rarity = tonumber(entry and (entry.rarity or entry.tier))
-
-		if kind == "blessing" then
-			for _, tier in ipairs(entry and entry.tiers or {}) do
-				rarity = math.max(rarity or 0, tonumber(tier.tier) or 0)
-			end
-		end
-
-		if id ~= nil and tostring(id) ~= "" and not seen[tostring(id)] and rarity and rarity > 0 and (entry_slot == nil or slot == nil or entry_slot == slot) then
-			local label = text(entry.display_name)
-			if label == "" then
-				label = localized_offer_label(localize_trait_label, entry.display_name_key)
-			end
-			if label == "" then
-				label = localized_offer_label(localize_trait_label, entry.description_key)
-			end
-			if label == "" then
-				label = tostring(id)
-			end
-
-			result[#result + 1] = { id = id, rarity = rarity, label = label }
-			seen[tostring(id)] = true
-
-			if #result == 2 then
-				return result
-			end
-		end
-	end
-
-	return nil
-end
-
 local function resolve_identity(external, slot, context)
 	local offers = context and (context.offers or (slot == "melee" and context.melee_offers or context.ranged_offers)) or {}
 	local resolved, reason = resolve_weapon(external, slot, offers, context and context.classify_offer, context and context.localize_offer_label)
@@ -1041,28 +1032,13 @@ local function attach_catalog(job, catalog, localize_trait_label)
 
 	local external = job.external or {}
 
+	-- A fallback mark gets no substitute perks or blessings: unresolved traits fail closed.
 	local perks, perk_reason, perk_detail = resolve_traits(external.perks, catalog.perks, "perk", localize_trait_label, job.slot)
-	if not perks and job.mark_fallback and perk_reason ~= "incomplete_perk_targets" then
-		perks = fallback_traits(catalog.perks, "perk", localize_trait_label, job.slot)
-		if perks then
-			job.mark_fallback.adjustments = job.mark_fallback.adjustments or {}
-			job.mark_fallback.adjustments.perks = perk_reason
-		end
-	end
-
 	if not perks then
 		return nil, perk_reason, perk_detail
 	end
 
 	local blessings, blessing_reason, blessing_detail = resolve_traits(external.blessings, catalog.blessings, "blessing", localize_trait_label, job.slot)
-	if not blessings and job.mark_fallback and blessing_reason ~= "incomplete_blessing_targets" then
-		blessings = fallback_traits(catalog.blessings, "blessing", localize_trait_label, job.slot)
-		if blessings then
-			job.mark_fallback.adjustments = job.mark_fallback.adjustments or {}
-			job.mark_fallback.adjustments.blessings = blessing_reason
-		end
-	end
-
 	if not blessings then
 		return nil, blessing_reason, blessing_detail
 	end

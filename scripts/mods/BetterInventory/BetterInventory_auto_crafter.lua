@@ -23,6 +23,7 @@ local completion_presentation_elapsed = 0
 local completion_presentation_key
 local controller_faulted = false
 local PRESENTATION_CLOCK_INTERVAL = 0.25
+local RUN_RESELECT_REASON = "active_run_reopened"
 local HudPolicy
 
 local function publish_hud_lines(lines)
@@ -297,6 +298,7 @@ local function search_stop_message(reason)
 		search_insufficient_dockets = "Stopped because available Ordo dockets are insufficient.",
 		search_max_purchases = "Stopped after reaching weapon purchase limit.",
 		search_offer_missing = "Stopped because frozen Brunt weapon offer became unavailable.",
+		selected_weapon_changed = localize("auto_crafter_stop_selected_weapon_changed"),
 		user_stopped = "Crafting stopped by user.",
 	}
 
@@ -333,7 +335,7 @@ local function rebuild_hud_lines(snapshot)
 	end
 
 	if search and search.running and not search.result then
-		lines[#lines + 1] = "Searching for perfect dump-stat weapon"
+		lines[#lines + 1] = localize(search.acquisition_mode == "first_weapon" and "auto_crafter_hud_buying_first_weapon" or "auto_crafter_hud_searching_target")
 	end
 
 	if phase3 and phase3.running then
@@ -478,7 +480,13 @@ local function reporter(ui_panel)
 				end
 
 				local prefix = payload and payload.reused_inventory and "Using matching inventory weapon: " or "Found matching weapon: "
-				notify(localize("auto_crafter_notification_title"), prefix .. format_candidate(payload and payload.candidate))
+				if payload and payload.fallback then
+					-- A fallback is not a match: First Weapon takes any roll, otherwise the search ended without one.
+					local key = payload.reason == "first_weapon" and "auto_crafter_first_weapon_accepted" or "auto_crafter_fallback_accepted"
+					notify(localize("auto_crafter_notification_title"), string.format(localize(key), format_candidate(payload.candidate)))
+				else
+					notify(localize("auto_crafter_notification_title"), prefix .. format_candidate(payload and payload.candidate))
+				end
 			elseif kind == "candidate_favorited" then
 				notify(localize("auto_crafter_notification_title"), "Saved matching weapon as favorite: " .. tostring(payload and payload.candidate and payload.candidate.display_name or "weapon"))
 			elseif kind == "purchase_search_stopped" then
@@ -815,7 +823,15 @@ function AutoCrafter.configure(dependencies)
 				local job = payload and payload.job or {}
 				local slot = tostring(job.slot or "queued")
 				local weapon = tostring(job.display_name or job.offer and job.offer.display_name or "weapon")
-				notify(localize("auto_crafter_notification_title"), string.format("Skipped %s weapon (%s): a perfectly crafted family-equivalent weapon already exists.", slot, weapon))
+				-- Completion is mark-agnostic, so name the mark the player actually owns.
+				local owned = payload and payload.payload and payload.payload.candidate or {}
+				local owned_name = owned.display_name
+				for _, mark in ipairs(job.offer and job.offer.marks or {}) do
+					if mark.master_id == owned.master_id then
+						owned_name = string.format("%s • %s", tostring(mark.display_name), tostring(mark.sub_display_name))
+					end
+				end
+				notify(localize("auto_crafter_notification_title"), string.format(localize("auto_crafter_queue_job_skipped"), slot, weapon, tostring(owned_name or weapon)))
 			elseif kind == "queue_complete" then
 				if controller then
 					pcall(controller.end_queue_operation, controller)
@@ -858,7 +874,8 @@ function AutoCrafter.configure(dependencies)
 		for _, job in ipairs(queue_state.jobs or {}) do
 			local offer_id = job.offer and job.offer.offer_id
 			if offer_id == nil or native_context.visible_offer_ids[tostring(offer_id)] ~= true then
-				notify(localize("auto_crafter_notification_title"), "Brunt's Armoury changed after this build was imported. Paste the build again to refresh its weapon offers.", true)
+				-- A same-URL paste is "already_current", so only Clear Queue + paste refetches the offers.
+				notify(localize("auto_crafter_notification_title"), localize("auto_crafter_import_store_changed"), true)
 
 				return false, "native_store_changed"
 			end
@@ -1330,7 +1347,15 @@ function AutoCrafter.configure(dependencies)
 		modules = controller_modules,
 		planner = Planner,
 		context = context,
-		get_selected_offer = dependencies.get_selected_offer,
+		get_selected_offer = type(dependencies.get_selected_offer) == "function" and function(view)
+			-- While a reopened Brunt is pointed back at the running offer, report "still loading" so the run's poll waits.
+			local pending = games_lantern_selection and games_lantern_selection:has_pending() and games_lantern_selection:snapshot().pending
+			if pending and pending.reason == RUN_RESELECT_REASON then
+				return nil
+			end
+
+			return dependencies.get_selected_offer(view)
+		end or nil,
 		reporter = reporter(panel),
 		logger = {
 			info = function(_, message) log("info", message) end,
@@ -1380,6 +1405,11 @@ function AutoCrafter.on_brunt_view_ready(view)
 		if job and queue.state == "staged" then
 			pcall(games_lantern_selection.request, games_lantern_selection, view, job.offer, "brunt_view_reopened")
 		end
+	end
+	-- A reopened Brunt previews its first offer once loaded; point it back at the running offer.
+	local run_offer_ok, run_offer = pcall(function() return controller and controller:active_run_offer() end)
+	if games_lantern_selection and run_offer_ok and run_offer then
+		pcall(games_lantern_selection.request, games_lantern_selection, view, run_offer, RUN_RESELECT_REASON)
 	end
 
 	return controller and controller:on_brunt_view_ready(view) or false

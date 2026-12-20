@@ -13,6 +13,7 @@ function Phase3Workflow.install(self, services)
 	local mastery_poll_delay = services.mastery_poll_delay
 	local mastery_summary = services.mastery_summary
 	local mastery_target_reached = services.mastery_target_reached
+	local operation_context_valid = services.operation_context_valid
 	local operation_report = services.operation_report
 	local pending_deferred_count = services.pending_deferred_count
 	local pending_fodder_reaches_target = services.pending_fodder_reaches_target
@@ -376,7 +377,9 @@ function Phase3Workflow.install(self, services)
 			})
 
 			return self:_dispatch_operation(generation, "mastery_upgrade_batch", function ()
-				return backend:upgrade_weapon_rarities(gear_ids)
+				return backend:upgrade_weapon_rarities(gear_ids, function ()
+					return self._phase3 == phase3 and phase3.running == true and operation_context_valid(generation)
+				end)
 			end, function ()
 				for _, pending_item in ipairs(batch.items) do
 					pending_item.rarity = math.max(tonumber(pending_item.rarity) or 0, REDEEMED_RARITY)

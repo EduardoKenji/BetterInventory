@@ -492,11 +492,19 @@ def main() -> None:
     assert lua.globals().TestWalletInvalidations == 1
     lua.globals().TestTransactionMismatchOnce = False
 
-    batch_upgrade = backend.upgrade_weapon_rarities(backend, lua.table_from(["gear-a", "gear-b"]))
+    batch_upgrade = backend.upgrade_weapon_rarities(backend, lua.table_from(["gear-a", "gear-b"]), lua.eval("function() return true end"))
     assert batch_upgrade.failure is None
     assert batch_upgrade.value.count == 2
     assert lua.globals().TestBatchUpgradeIds[1] == "gear-a"
     assert lua.globals().TestBatchUpgradeIds[2] == "gear-b"
+    # Stop reaches the batch: the continue check runs before every request,
+    # and a batch without one is refused.
+    lua.globals().TestBatchUpgradeIds = lua.table_from([])
+    stopped_batch = backend.upgrade_weapon_rarities(backend, lua.table_from(["gear-a", "gear-b"]), lua.eval("function() TestBatchContinue = (TestBatchContinue or 0) + 1 return TestBatchContinue == 1 end"))
+    assert stopped_batch.failure.code == "rarity_upgrade_batch_stopped"
+    assert len(lua.globals().TestBatchUpgradeIds) == 1 and lua.globals().TestBatchUpgradeIds[1] == "gear-a"
+    unchecked_batch = backend.upgrade_weapon_rarities(backend, lua.table_from(["gear-a"]))
+    assert unchecked_batch.failure is not None and len(lua.globals().TestBatchUpgradeIds) == 1
 
     allocation = backend.purchase_mastery_trait(backend, "crowbar_p1", "headtaker", 4)
     assert allocation.failure is None
@@ -617,6 +625,19 @@ def main() -> None:
     assert penetration_plan.estimate.dockets_floor == 11600
     assert penetration_plan.estimate.dockets_cap == 1000000
     assert penetration_plan.estimate.purchase_count_cap == 86
+
+    # A level-500 dump stat always rolls 60-80 (380 total, each at most 80). An
+    # exact target outside that, or an at-most target below 60, never matches and
+    # would spend the whole cap, so preflight blocks it. First Weapon takes any roll.
+    def reachable(target, comparison="exact", mode="target_search"):
+        result = planner.build(snapshot, lua.table_from({
+            "target_offer": offer, "dump_stat": "penetration", "cap_by_dockets": True, "docket_cap": 1000000,
+            "dump_target": target, "dump_comparison": comparison, "acquisition_mode": mode,
+        }))
+        reasons = [result.preflight.reasons[i] for i in range(1, len(result.preflight.reasons) + 1)]
+        return not any("can never roll" in reason for reason in reasons)
+    assert reachable(60) and reachable(80) and reachable(95, "at_most") and reachable(55, mode="first_weapon")
+    assert not reachable(59) and not reachable(81) and not reachable(55, "at_most") and not reachable(55, mode="disabled")
 
     # Account mutations must never bypass the native Hadron or selected-family
     # mastery gates. Acquisition-only configurations remain valid at level 1.
@@ -1204,6 +1225,16 @@ def main() -> None:
     ]
     assert "auto_crafter_myfavorites_color" not in no_color_labels
 
+    # Common phase ids read as short localized text ("_inflight" dropped); others stay raw.
+    phase_panel = panel_module.new(lua.table_from({
+        "settings": color_settings,
+        "localize": lua.eval('function(key) local t = {auto_crafter_phase_purchase = "Buying a weapon"} return t[key] or "<" .. key .. ">" end'),
+    }))
+    phase_panel.set_phase(phase_panel, "purchase_inflight")
+    assert phase_panel._entries(phase_panel, widget_snapshot)[2].initial_content.detail == "Buying a weapon"
+    phase_panel.set_phase(phase_panel, "some_new_phase")
+    assert phase_panel._entries(phase_panel, widget_snapshot)[2].initial_content.detail == "some_new_phase"
+
     queue_header = panel._entry(
         panel,
         "Active Queue",
@@ -1627,7 +1658,7 @@ def main() -> None:
     host_source = (RUNTIME_ROOT / "BetterInventory_auto_crafter.lua").read_text(encoding="utf-8")
     assert "DEFAULT_BLESSING_POLL_DELAY = 0.05" in controller_source
     assert "DEFAULT_MASTERY_POLL_DELAY = 0.05" in controller_source
-    assert "auto_crafter_request_mode = true" in controller_source
+    assert "auto_crafter_request_mode" not in controller_source and 'request_mode = "sequential",' in controller_source
     assert "MAX_PARALLEL_FODDER_UPGRADES = 1" in controller_source
     assert "phase4.allocate_mastery and unseen_blessing_tiers > 0" in controller_source
     assert "Allocating mastery blessing points (%d/%d)" in host_source

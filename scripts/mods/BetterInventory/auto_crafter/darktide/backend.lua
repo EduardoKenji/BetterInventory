@@ -1970,10 +1970,14 @@ function Backend.new(dependencies)
 		end)
 	end
 
-	function backend:upgrade_weapon_rarities(gear_ids)
+	function backend:upgrade_weapon_rarities(gear_ids, should_continue)
 		local normalized, normalization_error = normalized_gear_ids(gear_ids, "rarity upgrade batch")
 		if not normalized then
 			return rejected(normalization_error)
+		end
+
+		if type(should_continue) ~= "function" then
+			return rejected("rarity upgrade batch requires a continue check")
 		end
 
 		local results = {}
@@ -1982,6 +1986,16 @@ function Backend.new(dependencies)
 		for _, gear_id in ipairs(normalized) do
 			local pending_gear_id = gear_id
 			sequence = sequence:next(function ()
+				-- Stop and character changes only bump the controller generation, so ask before every request.
+				local continue_ok, may_continue = pcall(should_continue)
+
+				if not continue_ok or may_continue ~= true then
+					return Promise.rejected({
+						code = "rarity_upgrade_batch_stopped",
+						description = "rarity upgrade batch stopped before gear " .. tostring(pending_gear_id),
+					})
+				end
+
 				return self:upgrade_weapon_rarity(pending_gear_id):next(function (result)
 					results[#results + 1] = result
 
