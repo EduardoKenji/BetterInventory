@@ -16,6 +16,14 @@ Works through the open Nexus reports on 3.9.5. Each fix has a regression test th
 - Melk's wide grid no longer uses the Armoury's frame art when the game hasn't loaded it, which could crash when Melk's shop is opened outside the hub. Precaution; not reproduced.
 - When another mod or the game fails while filling an item grid, the original error location is now written to the log. Crash reports pointed at BetterInventory instead.
 - Log messages that contain text from the game or an error, such as `21% Health`, are no longer read as format templates by the mod framework, which dropped the message and showed a red formatting error instead.
+- **Automated discard could delete a weapon you had just equipped.** Equips made in the open inventory are saved only when it closes, and the scan judged items by the saved loadout. The scan now waits while the inventory is open, and the final check before deleting refuses while it is open. Since automated discard was added.
+- **Curio Buyer no longer interrupts a running Auto Crafter in Operative Selection** (for example with Psych Ward). It waited only in the Morningstar; in Operative Selection its purchase stopped the crafting run, or failed and lost that hour's purchases.
+- **Curio consecration: one failed upgrade no longer blocks every later Curio.** An upgrade whose result could not be confirmed kept the queue's first place forever. It now moves to the back and is still never sent twice.
+- Protection notices are localized and name what was paused (purchase, crafting, blessing purchase, mastery level claim, mark change, discard or favorite change) instead of an internal id, and no longer blame Auto Crafter when the Curio Buyer is the one busy. Setting a favorite is never refused, so MaxStatMark's automatic favorite is no longer lost during a craft.
+- Mod Options greyed out the wrong rows when several share a title such as "Preset" or "Red": with a highlight off, some Curio colour rows were disabled instead of the highlight's own.
+- Removed Auto Crafter's "request mode" option: parallel reads did nothing and the experimental mode blocked every craft. Requests always run one at a time.
+- Tooltips: three Character Overview options stated the opposite default; quick-discard's checkbox is now labelled as the master switch it is; the Curio Buyer tooltip mentions the hourly scan and the crafting materials consecration spends; Auto Crafter's dump-stat and inventory-reuse tooltips match what they do. Several zh-CN terms were aligned (Melk, perk, pattern).
+- BetterInventory warns when MaxStatMark loads before it, which bypasses Text Search's tab and slot tracking.
 - Darktide 1.14.1 to 1.14.3: checked, nothing BetterInventory hooks or calls changed.
 
 ## 3.9.5 - Released on Nexus Mods

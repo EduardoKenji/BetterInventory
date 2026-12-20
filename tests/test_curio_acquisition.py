@@ -1662,6 +1662,10 @@ def main() -> None:
     globals_.server_clock = second_next_refresh + 5000
     module.leave_operative_selection()
     module.enter_operative_selection(globals_.test_mod)
+    # Auto Crafter also runs from Operative Selection (Psych Ward); buying then
+    # stopped its run or failed the purchase, so the buyer waits there too.
+    module.update(globals_.test_mod, 1, True)
+    assert globals_.purchase_count == purchases_before_rotation_test + 2
     module.update(globals_.test_mod, 1, False)
     assert globals_.purchase_count == purchases_before_rotation_test + 3
     assert len(globals_.settings["_automatic_curio_rotation_history"].accounts["test-account"].pending_reports) == 1

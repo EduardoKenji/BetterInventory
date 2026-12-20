@@ -481,16 +481,19 @@ return expand_splices({
 				sub_widgets = {
 					{
 						setting_id = "enable_melee_inventory",
+						tooltip = "enable_inventory_tab_cards_tooltip",
 						type = "checkbox",
 						default_value = true,
 					},
 					{
 						setting_id = "enable_ranged_inventory",
+						tooltip = "enable_inventory_tab_cards_tooltip",
 						type = "checkbox",
 						default_value = true,
 					},
 					{
 						setting_id = "enable_curio_inventory",
+						tooltip = "enable_inventory_tab_cards_tooltip",
 						type = "checkbox",
 						default_value = true,
 					},
@@ -1276,26 +1279,6 @@ return expand_splices({
 						tooltip = "auto_crafter_best_candidate_fallback_tooltip",
 						type = "checkbox",
 						default_value = true,
-					},
-					{
-						setting_id = "auto_crafter_request_mode",
-						tooltip = "auto_crafter_request_mode_tooltip",
-						type = "dropdown",
-						default_value = "sequential",
-						options = {
-							{
-								text = "auto_crafter_request_mode_sequential",
-								value = "sequential",
-							},
-							{
-								text = "auto_crafter_request_mode_parallel_reads",
-								value = "parallel_reads",
-							},
-							{
-								text = "auto_crafter_request_mode_experimental",
-								value = "experimental_parallel_mutations",
-							},
-						},
 					},
 					{
 						setting_id = "auto_crafter_workflow_group",

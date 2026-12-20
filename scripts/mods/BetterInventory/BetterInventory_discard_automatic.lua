@@ -26,6 +26,14 @@ local function is_morningstar()
 	return game_mode_name == "hub" or game_mode_name == "hub_singleplay"
 end
 
+-- Equips made in the open inventory are saved only when it closes, so the
+-- saved profile would leave a just-equipped item unprotected.
+local function inventory_open()
+	local ui_manager = Managers and Managers.ui
+
+	return ui_manager ~= nil and type(ui_manager.view_active) == "function" and ui_manager:view_active("inventory_background_view") == true
+end
+
 local function current_player_and_character()
 	local player_manager = Managers and Managers.player
 	local player
@@ -113,6 +121,10 @@ function AutomaticDiscard.new(transaction, dependencies)
 
 		if not player or current_character_id ~= character_id then
 			return nil, "the current player or character changed"
+		end
+
+		if inventory_open() then
+			return nil, "the inventory is open"
 		end
 
 		local profile = player_profile(player)
@@ -636,7 +648,7 @@ function AutomaticDiscard.new(transaction, dependencies)
 		-- Keep the one-shot pass armed while Auto Crafter owns account mutation.
 		-- Do not even invalidate/fetch inventory: the complete scan and its final
 		-- revalidation run after crafting releases ownership.
-		if account_operation_busy then
+		if account_operation_busy or inventory_open() then
 			return
 		end
 

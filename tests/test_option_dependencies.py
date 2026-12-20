@@ -98,6 +98,31 @@ def main() -> None:
     for option_id in AUTO_CRAFTER_GREYED_IDS:
         assert entries[option_id].disabled is False, option_id
 
+    # DMF gives every row its own setting_id. An untracked row that shares a
+    # title with a tracked one ("Preset", "Red") must not take its binding:
+    # that greyed Curio colour rows instead of the highlight rows.
+    rows = lua.execute(
+        """
+        local module = ...
+        local settings = {}
+        local mod = {}
+        function mod:get(id) return settings[id] end
+        function mod:set(id, value) settings[id] = value end
+        function mod:localize(id) return id end
+        function mod:get_readable_name() return "BI" end
+        local instance = module.create({mod = mod, Layout = {columns = function(_, default) return default end}, FavoriteIntegration = {}})
+        local title = "auto_crafter_perk_1_target"
+        local untracked = {category = "BI", display_name = title, setting_id = "curio_colour_preset"}
+        local tracked = {category = "BI", display_name = title, setting_id = "auto_crafter_perk_1_target"}
+        instance.bind_option_dependencies({settings = {tracked, untracked}})
+        settings.auto_crafter_level_mastery_20 = false
+        instance.refresh_option_dependencies()
+        return untracked.disabled, tracked.disabled
+        """,
+        module,
+    )
+    assert rows[0] is not True and rows[1] is True, rows
+
     # Search rows grey with the search toggle; panel sizing greys with the
     # options widget, but its focus keybind also drives the Armoury panel.
     gated_ids = (

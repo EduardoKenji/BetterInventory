@@ -1639,7 +1639,8 @@ CurioAcquisition.update = function(mod, dt, automatic_discard_busy)
 		return
 	end
 
-	if state.active_context == "morningstar" and automatic_discard_busy then
+	-- Automatic discard or Auto Crafter, which also runs from Operative Selection.
+	if automatic_discard_busy then
 		return
 	end
 

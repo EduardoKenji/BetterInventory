@@ -254,6 +254,9 @@ def main() -> None:
 		Managers = {
 			ui = {
 				_active_popups = {},
+				view_active = function(self, view_name)
+					return view_name == "inventory_background_view" and automatic_inventory_open == true
+				end,
 				active_popups = function(self)
 					return self._active_popups
 				end,
@@ -3823,6 +3826,12 @@ def main() -> None:
     assert globals_.automatic_fetch_count == 0
     assert globals_.automatic_cache_invalidation_count == 0
     assert features.morningstar_auto_discard_is_busy(mod) is True
+    # An open inventory can hold equips that are not saved to the profile yet,
+    # so the pass waits instead of judging items by the saved loadout.
+    globals_.automatic_inventory_open = True
+    features.update_morningstar_auto_discard(mod, 30)
+    assert globals_.automatic_fetch_count == 0
+    globals_.automatic_inventory_open = False
     features.update_morningstar_auto_discard(mod, 4.9)
     assert globals_.captured_popup is None
     features.update_morningstar_auto_discard(mod, 0.1)
@@ -3850,8 +3859,15 @@ def main() -> None:
     assert globals_.automatic_fetch_count == 1
 
     globals_.captured_notification = None
+    # Answering Yes with the inventory open refuses at the final check.
+    globals_.automatic_inventory_open = True
     globals_.captured_popup.options[1].callback()
-    assert globals_.automatic_fetch_count == 2
+    assert globals_.automatic_deleted_ids is None
+    globals_.automatic_inventory_open = False
+    features.begin_morningstar_auto_discard(mod)
+    features.update_morningstar_auto_discard(mod, 5)
+    globals_.captured_popup.options[1].callback()
+    assert globals_.automatic_fetch_count == 4, globals_.automatic_fetch_count
     assert len(globals_.automatic_deleted_ids) == 2
     assert {
         globals_.automatic_deleted_ids[1],
@@ -3860,7 +3876,7 @@ def main() -> None:
     assert globals_.captured_notification.line_1 == "quick_discard_notification_title"
     assert "- 2 rarity_1 quick_discard_notification_items" in globals_.captured_notification.line_2
     features.update_morningstar_auto_discard(mod, 30)
-    assert globals_.automatic_fetch_count == 2
+    assert globals_.automatic_fetch_count == 4
 
     globals_.captured_popup = None
     globals_.automatic_deleted_ids = None
@@ -3868,7 +3884,7 @@ def main() -> None:
     features.begin_morningstar_auto_discard(mod)
     features.update_morningstar_auto_discard(mod, 5)
     assert globals_.captured_popup is None
-    assert globals_.automatic_fetch_count == 4
+    assert globals_.automatic_fetch_count == 6
     assert len(globals_.automatic_deleted_ids) == 2
     features.cancel_morningstar_auto_discard()
 

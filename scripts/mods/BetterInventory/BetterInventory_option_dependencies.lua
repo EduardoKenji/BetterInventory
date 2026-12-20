@@ -968,7 +968,13 @@ function OptionDependencies.create(context)
 			local setting_id
 
 			if type(entry) == "table" and entry.category == category_name then
-				setting_id = tracked_setting_ids[entry.setting_id] and entry.setting_id or setting_by_title[entry.display_name]
+				-- Title matching is only for rows without an id: titles such as
+				-- "Preset" or "Red" repeat across unrelated colour groups.
+				if entry.setting_id ~= nil then
+					setting_id = tracked_setting_ids[entry.setting_id] and entry.setting_id or nil
+				else
+					setting_id = setting_by_title[entry.display_name]
+				end
 			end
 
 			if type(setting_id) == "table" then

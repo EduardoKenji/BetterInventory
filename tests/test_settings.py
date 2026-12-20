@@ -3280,7 +3280,7 @@ def main() -> None:
     )
     assert (
         localization["god_stat_checker_integration_group"]["en"]
-        == "Mod integration: God Stat Checker 1.1.2"
+        == "Mod Integration: God Stat Checker"
     )
     assert (
         localization["weapon_kill_counter_integration_group"]["en"]
@@ -3341,6 +3341,8 @@ def main() -> None:
         if localized_values["zh-cn"] == localized_values["en"]
     }
     assert untranslated_chinese == {
+        # The mod's own name, used as a notice title.
+        "account_guard_title",
         # Darktide 1.14.0 class; public name unconfirmed, label is its internal id.
         "automatic_curio_class_dauntless",
         "custom_item_editor_keybind_e",

@@ -227,7 +227,7 @@ local localization = {
 		en = "Minimum item level to keep curios",
 	},
 	quick_discard_curio_protection_level_tooltip = {
-		en = "Curios at or above this displayed item level are protected when their primary blessing type is enabled below, except Health or Toughness Curios governed by an enabled primary-roll threshold. This setting is shown only while minimum-item-level Curio protection is enabled. The default is 410.",
+		en = "Curios at or above this displayed item level are protected when their primary blessing type is enabled below, except Health or Toughness Curios governed by an enabled primary-roll threshold. This setting is available only while minimum-item-level Curio protection is enabled. The default is 410.",
 	},
 	quick_discard_keep_health_curios = {
 		en = "Keep Health Curios",
@@ -310,7 +310,7 @@ local localization = {
 		en = "Enable detailed diagnostic logging",
 	},
 	automatic_curio_diagnostic_logging_tooltip = {
-		en = "Writes per-character, per-Curio and revalidation details to Darktide's shared session log during the single Morningstar scan. Disabled by default to minimize disk-log growth; failures are still logged.",
+		en = "Writes per-character, per-Curio and revalidation details to Darktide's shared session log during each scan. Disabled by default to minimize disk-log growth; failures are still logged.",
 	},
 	automatic_curio_disable_no_eligible_notification = {
 		en = "Disable notification when no eligible Curios are found",
@@ -322,7 +322,7 @@ local localization = {
 		en = "Curio acquisition targets",
 	},
 	automatic_curio_target_mode_tooltip = {
-		en = "Characters is the default and lets each discovered operative be enabled independently. Classes applies each class checkbox to every operative of that class. New characters are enabled automatically; an empty character scan buys nothing and keeps your chosen mode.",
+		en = "Characters is the default and lets each discovered operative be enabled independently. Classes applies each class checkbox to every operative of that class. New characters are enabled automatically; an empty character scan buys nothing and keeps your chosen mode. After Reset to default, tick your characters again.",
 	},
 	automatic_curio_target_mode_classes = {
 		en = "Classes",
@@ -439,7 +439,7 @@ local localization = {
 		en = "No eligible Curios found",
 	},
 	automatic_curio_none_description = {
-		en = "The Morningstar Armoury scan found no Curios matching the current automatic-buyer filters.",
+		en = "The Armoury scan found no Curios matching the current automatic-buyer filters.",
 	},
 	automatic_curio_near_miss_header = {
 		en = "These matched your primary-stat filters but were skipped:",
@@ -706,7 +706,7 @@ local localization = {
 		en = "Auto Crafter Helper",
 	},
 	auto_crafter_enable = {
-		en = "Enable Auto Crafter Helper probe",
+		en = "Enable Auto Crafter Helper",
 	},
 	auto_crafter_enable_tooltip = {
 		en = "Enables the Brunt's Armoury Auto Crafter panel. Account changes begin only after an explicit Craft click and current authoritative validation.",
@@ -727,7 +727,7 @@ local localization = {
 		en = "Auto Crafter target dump stat",
 	},
 	auto_crafter_target_dump_stat_tooltip = {
-		en = "Choose the dump stat manually from the selected weapon's indexed base stats. Changing weapons resets the selector to index 0.",
+		en = "Choose the dump stat from the selected weapon's base stats. When you change weapons, the choice is kept if the new weapon has that stat; otherwise its first stat is selected.",
 	},
 	auto_crafter_dump_stat_damage = {
 		en = "Damage",
@@ -814,21 +814,6 @@ local localization = {
 	},
 	auto_crafter_best_candidate_fallback_tooltip = {
 		en = "If an exact weapon is not found before the configured purchase or Ordo-docket cap, use the closest valid roll. Custom stats minimize the sum of absolute differences across all five requested stats; single dump-stat mode minimizes that selected stat's difference. Equal-distance custom rolls keep the earliest purchase.",
-	},
-	auto_crafter_request_mode = {
-		en = "Auto Crafter request mode",
-	},
-	auto_crafter_request_mode_tooltip = {
-		en = "Sequential is the default and safest mode. Parallel reads are a future opt-in experiment; parallel mutations remain blocked until backend behavior is proven.",
-	},
-	auto_crafter_request_mode_sequential = {
-		en = "Sequential (recommended)",
-	},
-	auto_crafter_request_mode_parallel_reads = {
-		en = "Parallel reads",
-	},
-	auto_crafter_request_mode_experimental = {
-		en = "Experimental parallel mutations",
 	},
 	auto_crafter_workflow_group = {
 		en = "Crafting workflow",
@@ -1058,7 +1043,7 @@ local localization = {
 		en = "Off",
 	},
 	auto_crafter_reuse_inventory_base = { en = "Resume matching dump stat weapon from inventory" },
-	auto_crafter_reuse_inventory_base_tooltip = { en = "Before buying, use the best matching weapon already in inventory. Favorited weapons remain protected unless explicitly included." },
+	auto_crafter_reuse_inventory_base_tooltip = { en = "Before buying, use the best matching weapon already in inventory. Favorited weapons are used too unless Include favorited inventory weapons when resuming is off." },
 	auto_crafter_include_favorite_inventory_bases = { en = "Include favorited inventory weapons when resuming" },
 	auto_crafter_include_favorite_inventory_bases_tooltip = { en = "Allow an already-favorited matching weapon to become the final crafting base. Favorited Transcendent level-500 weapons count as finished builds; only this session's interrupted run or a Games Lantern queue job resumes them." },
 	auto_crafter_craft_duplicate_completed_queued_weapons = { en = "Craft duplicates of already completed queued weapons" },
@@ -1069,7 +1054,7 @@ local localization = {
 	custom_tier_enabled = { en = "Enable automatic custom-tier colouring" },
 	custom_tier_enabled_tooltip = { en = "Give qualifying Transcendent melee weapons, ranged weapons, and Curios a configurable rarity colour and the native tier-6 rarity name. On first detection, compatible Red Weapons At Home settings are imported before Better Inventory takes ownership." },
 	custom_tier_god_stat_checker_background_owner = { en = "Background colour owner" },
-	god_stat_checker_integration_group = { en = "Mod integration: God Stat Checker 1.1.2" },
+	god_stat_checker_integration_group = { en = "Mod Integration: God Stat Checker" },
 	god_stat_checker_background_owner = { en = "Background colour owner" },
 	god_stat_checker_background_owner_tooltip = { en = "Choose exactly one mod to colour qualifying weapon and Curio backgrounds in both item cards and the detail panel. Custom legendary tier is the default. God Stat Checker's preferred card style is saved and restored automatically. If God Stat Checker is unavailable or disabled, Custom legendary tier safely takes over. Custom item names and colours continues to override Custom Tier; GSC-owned backgrounds follow GSC's selected card style." },
 	god_stat_checker_background_owner_custom_tier = { en = "Custom legendary tier" },
@@ -1117,7 +1102,7 @@ local localization = {
 	custom_tier_curio_health_min_roll = { en = "Minimum Health roll (%%)" },
 	custom_tier_curio_toughness_min_roll = { en = "Minimum Toughness roll (%%)" },
 	custom_tier_curio_stamina_min_roll = { en = "Minimum Stamina roll" },
-	custom_tier_curio_wounds_min_roll = { en = "Minimum Wounds roll" },
+	custom_tier_curio_wounds_min_roll = { en = "Minimum Wound roll" },
 	custom_tier_curio_min_roll_tooltip = { en = "Minimum displayed value for this Curio's primary stat. Defaults reproduce Red Weapons At Home's maximum-roll criteria." },
 	custom_tier_curio_health_min_power = { en = "Minimum Health Curio Power" },
 	custom_tier_curio_toughness_min_power = { en = "Minimum Toughness Curio Power" },
@@ -1129,6 +1114,16 @@ local localization = {
 	option_requires_auto_crafter_myfavorites_color = { en = "Enable Automatically favorite crafted weapon" },
 	option_requires_curio_health_roll_protection = { en = "Enable minimum-Health-roll Curio protection to set its threshold." },
 	option_requires_curio_toughness_roll_protection = { en = "Enable minimum-Toughness-roll Curio protection to set its threshold." },
+	account_guard_title = { en = "BetterInventory" },
+	account_guard_blocked = { en = "Paused while BetterInventory finishes a purchase or upgrade. Try again in a few seconds." },
+	account_guard_auto_crafter_stopped = { en = "Auto Crafter stopped so this could go ahead." },
+	account_guard_kind_purchase = { en = "Purchase" },
+	account_guard_kind_crafting = { en = "Crafting" },
+	account_guard_kind_blessing = { en = "Blessing purchase" },
+	account_guard_kind_mastery_claim = { en = "Mastery level claim" },
+	account_guard_kind_mark = { en = "Mark change" },
+	account_guard_kind_discard = { en = "Discard" },
+	account_guard_kind_favorite = { en = "Favorite change" },
 }
 
 return localization

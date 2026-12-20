@@ -63,13 +63,41 @@ local function log(level, message)
 	end
 end
 
-local function notify(message)
+-- Players see what they tried to do, not an internal service id.
+local KIND_LABELS = {
+	["store.purchase_item"] = "account_guard_kind_purchase",
+	["store.purchase_item_with_wallet"] = "account_guard_kind_purchase",
+	["mastery.purchase_traits"] = "account_guard_kind_blessing",
+	["mastery.claim_levels_by_new_exp"] = "account_guard_kind_mastery_claim",
+	["mastery.switch_mark"] = "account_guard_kind_mark",
+	["gear.delete_gear_batch"] = "account_guard_kind_discard",
+	["items.set_item_id_as_favorite"] = "account_guard_kind_favorite",
+}
+
+local function localize(key, ...)
+	if host_mod and type(host_mod.localize) == "function" then
+		local ok, text = pcall(host_mod.localize, host_mod, key, ...)
+
+		if ok and type(text) == "string" then
+			return text
+		end
+	end
+
+	return key
+end
+
+local function kind_label(kind)
+	return localize(KIND_LABELS[kind] or "account_guard_kind_crafting")
+end
+
+local function notify(message, kind)
 	local managers = rawget(_G, "Managers")
 	local event_manager = managers and managers.event
+	local title = localize("account_guard_title")
 
 	if event_manager and type(event_manager.trigger) == "function" then
 		pcall(event_manager.trigger, event_manager, "event_add_notification_message", "custom", {
-			line_1 = "Auto Crafter Helper",
+			line_1 = kind and string.format("%s: %s", title, kind_label(kind)) or title,
 			line_2 = message,
 		})
 	end
@@ -224,6 +252,12 @@ function Guard.intercept(kind, original, service, ...)
 		end
 	end
 
+	-- Setting a favourite only protects an item and never reaches the backend;
+	-- refusing it lost MaxStatMark's one-shot auto-favourite for good.
+	if kind == "items.set_item_id_as_favorite" and (...) == true then
+		return original(service, ...)
+	end
+
 	local pending = Guard.has_pending()
 	local other_busy = false
 	if type(additional_busy) == "function" then
@@ -257,7 +291,7 @@ function Guard.intercept(kind, original, service, ...)
 
 		if interrupt_ok and interrupted == true and after_ok and after_busy ~= true then
 			log("warning", "Stopped Auto Crafter before external " .. tostring(kind) .. ".")
-			notify("Auto Crafter stopped before your " .. tostring(kind) .. " request.")
+			notify(localize("account_guard_auto_crafter_stopped"), kind)
 
 			return original(service, ...)
 		end
@@ -278,7 +312,7 @@ function Guard.intercept(kind, original, service, ...)
 	if not blocked_notice_keys[notice_key] then
 		blocked_notice_keys[notice_key] = true
 		log("warning", "Blocked external " .. tostring(kind) .. " while an Auto Crafter request is unresolved.")
-		notify("Wait for the current Auto Crafter request to settle before " .. tostring(kind) .. ".")
+		notify(localize("account_guard_blocked"), kind)
 	end
 
 	-- Native callers attach no error handler to these two: a failed claim resolves

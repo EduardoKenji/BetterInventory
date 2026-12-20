@@ -839,7 +839,8 @@ local function is_compound_shield_weapon(item)
 	}
 
 	-- Current compound weapons use shield-bearing template/master-item IDs:
-	-- Ogryn slabshield, Arbites powermaul_shield, and shotpistol_shield.
+	-- Ogryn slabshield, Arbites powermaul_shield, shotpistol_shield, and (1.14.0)
+	-- combatsword_shield.
 	-- Checking the bounded identity fields also fails safe for future shield
 	-- families without inspecting localized display text or modifier records.
 	for _, identity in pairs(identities) do

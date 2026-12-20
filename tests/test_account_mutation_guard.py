@@ -67,6 +67,7 @@ def main() -> None:
         local mod = {}
         function mod:warning(message) warnings[#warnings + 1] = message end
         function mod:info(_) end
+        function mod:localize(key, ...) return key .. "|" .. table.concat({...}, ",") end
         Guard.configure({mod = mod, auto_crafter = auto_crafter})
 
         local calls = 0
@@ -105,6 +106,9 @@ def main() -> None:
 		state.snapshot.operation_sequence = 2
 		blocked = Guard.intercept("gear.delete_gear_batch", original, {prefix = "bad:"}, "three-new-operation")
 		assert(blocked.rejected == true and #notifications == notification_count + 1)
+		-- Localized, and names what the player tried instead of a service id.
+		local notice = notifications[#notifications].payload
+		assert(notice.line_1 == "account_guard_title|: account_guard_kind_discard|" and notice.line_2 == "account_guard_blocked|", notice.line_1)
 
         state.snapshot = {operation_inflight = false, auxiliary_inflight_count = 1}
         blocked = Guard.intercept("crafting.upgrade_weapon_rarity", original, {prefix = "bad:"}, "four")
@@ -122,6 +126,11 @@ def main() -> None:
 		state.snapshot = {operation_inflight = true, auxiliary_inflight_count = 0}
 		blocked = Guard.intercept("mastery.switch_mark", original, {prefix = "bad:"}, "mark-id")
 		assert(blocked.rejected == true and calls == 2)
+		-- Setting a favourite is protective and local, so it is never refused;
+		-- removing one still waits.
+		local function set_favorite(gear_id, value) return gear_id .. ":" .. tostring(value) end
+		assert(Guard.intercept("items.set_item_id_as_favorite", set_favorite, "gear-1", true) == "gear-1:true")
+		assert(Guard.intercept("items.set_item_id_as_favorite", set_favorite, "gear-1", false).rejected == true)
 
         -- Calls explicitly owned by Auto Crafter bypass its own service hooks only
         -- for the synchronous backend dispatch scope.

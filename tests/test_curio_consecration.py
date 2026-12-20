@@ -160,8 +160,15 @@ def main():
         -- Simulate a rejected/ambiguous POST: never replay unchanged rarity.
         last_write:settle("network uncertainty",true)
         tick(); tick(); assert(#writes==6 and not Worker.busy())
+        -- A later Curio is not held behind the uncertain one: it moves to the
+        -- back of the queue and is still never re-sent.
+        gear.y={characterId="char-a",rarity=3}
+        Worker.enqueue(mod,account,"char-a",{{uuid="y"}})
+        tick(); assert(#writes==7 and writes[7]=="y")
+        complete(); tick(); assert(#writes==8 and writes[8]=="y")
+        complete(); tick(); tick(); assert(#writes==8 and settings._automatic_curio_consecration_queue[account].y==nil)
         -- An observed native/manual upgrade unblocks reconciliation.
-        gear.z.rarity=gear.z.rarity+1; tick(); assert(#writes==7)
+        gear.z.rarity=gear.z.rarity+1; tick(); assert(#writes==9)
     ''')
     # Fresh module generation shares only the DMF fence and serialized journal.
     lua.globals().OldWorker = lua.globals().Worker
@@ -170,36 +177,36 @@ def main():
     lua.globals().Guard = lua.execute(guard_path.read_text(encoding="utf-8"), name=str(guard_path))
     lua.execute(r'''
         Guard.configure({mod=mod,additional_busy=function() return Worker.busy() end}); setup(Worker,Guard)
-        tick(); assert(#writes==7 and Guard.has_pending())
-        complete(); tick(); assert(#writes==7 and not Guard.has_pending())
+        tick(); assert(#writes==9 and Guard.has_pending())
+        complete(); tick(); assert(#writes==9 and not Guard.has_pending())
         assert(next(settings._automatic_curio_consecration_queue[account])==nil)
         -- Process restart with an uncertain stored attempt is also read-before-write.
         gear.z.rarity=2
         Worker.enqueue(mod,account,"char-a",{{uuid="z"}})
         settings._automatic_curio_consecration_queue[account].z.attempted_rarity=2
-        tick(); assert(#writes==7)
-        account="account-b"; tick(); assert(#writes==7)
+        tick(); assert(#writes==9)
+        account="account-b"; tick(); assert(#writes==9)
         account="account-a"; gear.z.rarity=5; tick()
         assert(next(settings._automatic_curio_consecration_queue[account])==nil)
         -- Missing/deleted items and changed owners do not receive upgrades.
         Worker.enqueue(mod,account,"char-a",{{uuid="missing"},{uuid="a"}})
-        tick(); tick(); assert(#writes==7)
+        tick(); tick(); assert(#writes==9)
         -- Persistence failure must happen before dispatch.
         gear.z.rarity=2; Worker.enqueue(mod,account,"char-a",{{uuid="z"}})
-        save_fails=true; tick(); assert(#writes==7 and not Worker.busy() and not lease)
+        save_fails=true; tick(); assert(#writes==9 and not Worker.busy() and not lease)
         save_fails=false
         settings._automatic_curio_consecration_queue[account].z.attempted_rarity=nil
         silent_save_failure=true; tick()
-        assert(#writes==7 and not Worker.busy() and not lease, "silent save failure dispatched an upgrade")
+        assert(#writes==9 and not Worker.busy() and not lease, "silent save failure dispatched an upgrade")
         assert(saved_settings._automatic_curio_consecration_queue[account].z.attempted_rarity==nil)
         silent_save_failure=false
         settings._automatic_curio_consecration_queue[account].z.attempted_rarity=nil
-        costs={{type="plasteel",amount=-1}}; tick(); assert(#writes==7)
+        costs={{type="plasteel",amount=-1}}; tick(); assert(#writes==9)
         costs={{type="plasteel",amount=10}}
-        lease=999; tick(); assert(#writes==7); lease=nil
-        settings.enable_automatic_curio_acquisition=false; tick(); assert(#writes==7)
+        lease=999; tick(); assert(#writes==9); lease=nil
+        settings.enable_automatic_curio_acquisition=false; tick(); assert(#writes==9)
         settings.enable_automatic_curio_acquisition=true; setup(Worker,{})
-        tick(); assert(#writes==7 and not lease)
+        tick(); assert(#writes==9 and not lease)
         -- A head short of materials backs off (30 s doubling to 600 s) instead
         -- of re-downloading all account gear every 30 s for the whole session.
         setup(Worker,Guard); Worker.cancel(); context="hub:backoff"; balance=0
@@ -208,9 +215,9 @@ def main():
         -- Occasional blocked frames (another operation) must not reset the back-off.
         for i=1,3600 do Worker.update(mod,1,i%50==0) end
         assert(reads-reads_before<=10, "stuck consecration polled "..(reads-reads_before).." times")
-        assert(#writes==7)
+        assert(#writes==9)
         -- A new context polls promptly again.
-        balance=100; context="hub:after-backoff"; tick(2); assert(#writes==8)
+        balance=100; context="hub:after-backoff"; tick(2); assert(#writes==10)
         -- Backend logout cancels the in-flight POST, so it never settles. The
         -- reset frees the worker, its lease and native writes.
         assert(Worker.mutation_inflight() and Guard.has_pending())
@@ -218,14 +225,14 @@ def main():
         assert(not Worker.busy() and not lease and not Guard.has_pending())
         assert(Guard.intercept("crafting.upgrade_gadget_rarity", function() return "native" end, {}) == "native")
         -- The journal keeps attempted_rarity: an unchanged rarity is never re-sent,
-        tick(); assert(#writes==8 and not Worker.busy())
+        tick(); assert(#writes==10 and not Worker.busy())
         -- and a landed upgrade is re-verified before the next step is sent.
-        gear.z.rarity=gear.z.rarity+1; tick(); assert(#writes==9)
+        gear.z.rarity=gear.z.rarity+1; tick(); assert(#writes==11)
         -- A successful write resets the back-off: the next poll comes within 2 s,
         -- and a later stall backs off from 30 s again.
         complete(); balance=0; local polled=reads; tick(2); assert(reads==polled+1)
         polled=reads; tick(29); assert(reads==polled); tick(1); assert(reads==polled+1)
-        balance=100; tick(); assert(#writes==10)
+        balance=100; tick(); assert(#writes==12)
         complete()
     ''')
     print("Curio FIFO, default option, authoritative rarity, materials, cancellation, restart/reload and account fences passed.")

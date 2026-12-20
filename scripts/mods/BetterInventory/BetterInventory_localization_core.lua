@@ -171,16 +171,16 @@ local localization = {
 		en = "Darktide Native Sorting",
 	},
 	enable_experimental_quick_discard = {
-		en = "Show quick-discard controls in inventory",
+		en = "Enable item discard management",
 	},
 	enable_experimental_quick_discard_tooltip = {
-		en = "Adds opt-in discard-management controls below the inventory sorting toggle after the inventory is reopened. Manual mode remains the default.",
+		en = "Master switch for manual and automated discard. Adds the discard controls to the inventory options panel after the inventory is reopened; Automated mode also needs this on. Manual mode is the default.",
 	},
 	enable_automatic_curio_acquisition = {
 		en = "Enable automatic curio acquisition",
 	},
 	enable_automatic_curio_acquisition_tooltip = {
-		en = "Performs one cross-character Armoury Exchange scan after each eligible context entry and automatically purchases Curios matching the enabled item-level, primary-roll, ownership-upgrade, type and target filters. Morningstar is enabled by the existing buyer setting; Operative Selection requires its separate option. Targets can be selected by class or by individual character. This spends Ordo Dockets without a confirmation prompt. Automatic discard finishes first in Morningstar, and matching Curios remain protected from later automatic-discard passes.",
+		en = "Performs one cross-character Armoury Exchange scan per hourly Armoury refresh by default and automatically purchases Curios matching the enabled item-level, primary-roll, ownership-upgrade, type and target filters. Morningstar is enabled by the existing buyer setting; Operative Selection requires its separate option. Targets can be selected by class or by individual character. This spends Ordo Dockets without a confirmation prompt, and also crafting materials while Consecrate bought Curios to Transcendent is on (the default). Automatic discard finishes first in Morningstar, and matching Curios remain protected from later automatic-discard passes.",
 	},
 	option_requires_automatic_curio_acquisition = {
 		en = "Requires automatic Curio acquisition.",
@@ -294,7 +294,7 @@ local localization = {
 		en = "Show only weapon dump stat",
 	},
 	character_overview_show_only_dump_stat_tooltip = {
-		en = "Replaces the five maximum-potential modifier rows on mirrored Character Overview weapons with only the lowest modifier above item power. Disabled by default.",
+		en = "Replaces the five maximum-potential modifier rows on mirrored Character Overview weapons with only the lowest modifier above item power. Enabled by default.",
 	},
 	option_requires_character_overview_melee_mirror = {
 		en = "Requires the mirrored Character Overview melee weapon card.",
@@ -345,13 +345,13 @@ local localization = {
 		en = "Show Curio colour strip",
 	},
 	character_overview_show_curio_rarity_strip_tooltip = {
-		en = "Draws the left rarity-colour strip on the detailed Curio card. Enabled by default.",
+		en = "Draws the left rarity-colour strip on the detailed Curio card. Disabled by default.",
 	},
 	character_overview_use_native_curio_overlay = {
 		en = "Use native Curio overlay",
 	},
 	character_overview_use_native_curio_overlay_tooltip = {
-		en = "Uses Darktide's ornate Curio frame and portrait layout for detailed Character Overview Curios while keeping BetterInventory's title and stat lines. Disabled by default.",
+		en = "Uses Darktide's ornate Curio frame and portrait layout for detailed Character Overview Curios while keeping BetterInventory's title and stat lines. Enabled by default.",
 	},
 	character_overview_curio_name_mode = {
 		en = "Curio title mode",
@@ -459,7 +459,7 @@ local localization = {
 		en = "Moves the native single-column GlobalStore weapon modifier block vertically. Zero is the top edge and 100 is the bottom edge. Reopen GlobalStore after changing this value.",
 	},
 	enable_hadron_entreat_grid = {
-		en = "Hadron: Entreat Hadron",
+		en = "Use grid cards in Entreat Hadron",
 	},
 	enable_hadron_entreat_grid_tooltip = {
 		en = "Uses Better Inventory cards when selecting an item through Entreat Hadron. The effective layout is capped at three columns; Hadron's separate Sacrifice Weapons flow is not changed.",
@@ -681,8 +681,11 @@ local localization = {
 	single_column_blessing_icons_on_right_tooltip = {
 		en = "In single-column text modes, shows the two full framed blessing icons side by side in the space to the right of the blessing names. Tier symbols keep their normal position before names. Reopen the inventory after changing this option.",
 	},
+	enable_inventory_tab_cards_tooltip = {
+		en = "Use BetterInventory cards on this inventory tab. Off keeps Darktide's native list.",
+	},
 	enhanced_descriptions_integration_group = {
-		en = "Mod integration: Enhanced Descriptions",
+		en = "Mod Integration: Enhanced Descriptions",
 	},
 	enable_grid_layout = {
 		en = "Enable grid layout",

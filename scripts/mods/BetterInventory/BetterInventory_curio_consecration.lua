@@ -14,6 +14,8 @@ local poll_interval = 2
 local backoff = 0
 local backoff_context
 local notices = {}
+-- Entries with an unconfirmed upgrade: polled last, so they don't block the queue.
+local held = {}
 
 local function valid_id(value)
 	return type(value) == "string" and value ~= "" and #value <= 128
@@ -154,6 +156,7 @@ function Consecration.update(mod, dt, blocked)
 	end
 	if #ids == 0 then return end
 	table.sort(ids, function(a, b)
+		if held[a] ~= held[b] then return not held[a] end
 		local left, right = tonumber(entries[a].sequence) or 0, tonumber(entries[b].sequence) or 0
 		return left == right and a < b or left < right
 	end)
@@ -173,7 +176,7 @@ function Consecration.update(mod, dt, blocked)
 		local latest = journal(mod)
 		latest[account] = type(latest[account]) == "table" and latest[account] or {}
 		latest[account][id] = value
-		if value == nil then notices[id] = nil; backoff = 0 end
+		if value == nil then notices[id] = nil; held[id] = nil; backoff = 0 end
 		persist(mod, latest)
 	end
 	local ok, chain = pcall(function()
@@ -194,8 +197,10 @@ function Consecration.update(mod, dt, blocked)
 			if rarity == 5 then save_entry(nil); notices[id] = nil; return end
 			if entry.attempted_rarity ~= nil then
 				if type(entry.attempted_rarity) ~= "number" or rarity <= entry.attempted_rarity then
+					held[id] = true
 					notice(mod, id, mod:localize("automatic_curio_consecrate_uncertain")); return
 				end
+				held[id] = nil
 				entry.attempted_rarity = nil
 				save_entry(entry)
 			end

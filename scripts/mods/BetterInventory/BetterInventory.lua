@@ -1,4 +1,9 @@
 local mod = get_mod("BetterInventory")
+-- MaxStatMark hooks the views' copied methods directly; loaded first, it bypasses
+-- Text Search's capture. A mod later in the load order does not exist yet here.
+if get_mod("MaxStatMark") then
+	mod:warning("MaxStatMark loads before BetterInventory, so Text Search misses its tab and slot changes. Move BetterInventory above MaxStatMark in mod_load_order.txt.")
+end
 
 local function no_op_fallback(defaults)
 	return setmetatable({}, {

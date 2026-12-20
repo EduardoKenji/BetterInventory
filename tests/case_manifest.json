@@ -211,8 +211,8 @@
       {"name": "optional_mod_lifecycle_admission_and_four_run_soak", "risk": "critical", "start_line": 1, "end_line": 176}
     ],
   "test_account_mutation_guard.py": [
-    {"name": "service_level_account_mutation_exclusion", "risk": "critical", "start_line": 1, "end_line": 235},
-    {"name": "native_write_fence_across_runtime_generations", "risk": "critical", "start_line": 236, "end_line": 413}
+    {"name": "service_level_account_mutation_exclusion", "risk": "critical", "start_line": 1, "end_line": 244},
+    {"name": "native_write_fence_across_runtime_generations", "risk": "critical", "start_line": 245, "end_line": 422}
   ],
   "test_contracts.py": [
     {"name": "guarded_lookup", "risk": "high", "start_line": 22, "end_line": 40},
@@ -221,19 +221,19 @@
   "test_curio_acquisition.py": [
     {"name": "purchase_revalidation", "risk": "critical", "start_line": 711, "end_line": 1204},
     {"name": "account_scoped_reports", "risk": "high", "start_line": 1205, "end_line": 1521},
-    {"name": "store_rotation_gate", "risk": "critical", "start_line": 1522, "end_line": 1835},
-    {"name": "read_cancellation_and_generation", "risk": "critical", "start_line": 1836, "end_line": 1871},
-    {"name": "account_mutation_deferral", "risk": "critical", "start_line": 1872, "end_line": 1895},
-    {"name": "rotation_boundary_persistence", "risk": "critical", "start_line": 1896, "end_line": 1950},
-    {"name": "rotation_boundary_lossy_settings_store", "risk": "critical", "start_line": 1951, "end_line": 1967},
-    {"name": "rotation_wait_cap", "risk": "critical", "start_line": 1968, "end_line": 2042},
-    {"name": "reentry_inflight_guard", "risk": "critical", "start_line": 2043, "end_line": 2067},
-    {"name": "deferred_pass_resume", "risk": "critical", "start_line": 2068, "end_line": 2154},
-    {"name": "cancelled_pass_reports_confirmed_spends", "risk": "high", "start_line": 2155, "end_line": 2258},
-    {"name": "entry_roster_discovery_not_duplicated", "risk": "medium", "start_line": 2259, "end_line": 2285},
-    {"name": "idle_update_gate", "risk": "high", "start_line": 2286, "end_line": 2318},
-    {"name": "near_miss_hint_names_next_refresh", "risk": "medium", "start_line": 2319, "end_line": 2339},
-    {"name": "failed_rescan_waits_for_next_refresh", "risk": "medium", "start_line": 2340, "end_line": 2379}
+    {"name": "store_rotation_gate", "risk": "critical", "start_line": 1522, "end_line": 1839},
+    {"name": "read_cancellation_and_generation", "risk": "critical", "start_line": 1840, "end_line": 1875},
+    {"name": "account_mutation_deferral", "risk": "critical", "start_line": 1876, "end_line": 1899},
+    {"name": "rotation_boundary_persistence", "risk": "critical", "start_line": 1900, "end_line": 1954},
+    {"name": "rotation_boundary_lossy_settings_store", "risk": "critical", "start_line": 1955, "end_line": 1971},
+    {"name": "rotation_wait_cap", "risk": "critical", "start_line": 1972, "end_line": 2046},
+    {"name": "reentry_inflight_guard", "risk": "critical", "start_line": 2047, "end_line": 2071},
+    {"name": "deferred_pass_resume", "risk": "critical", "start_line": 2072, "end_line": 2158},
+    {"name": "cancelled_pass_reports_confirmed_spends", "risk": "high", "start_line": 2159, "end_line": 2262},
+    {"name": "entry_roster_discovery_not_duplicated", "risk": "medium", "start_line": 2263, "end_line": 2289},
+    {"name": "idle_update_gate", "risk": "high", "start_line": 2290, "end_line": 2322},
+    {"name": "near_miss_hint_names_next_refresh", "risk": "medium", "start_line": 2323, "end_line": 2343},
+    {"name": "failed_rescan_waits_for_next_refresh", "risk": "medium", "start_line": 2344, "end_line": 2383}
   ],
   "test_curio_domains.py": [
     {"name": "context_snapshot", "risk": "high", "start_line": 20, "end_line": 33},
@@ -269,10 +269,10 @@
   ],
   "test_features.py": [
     {"name": "panel_focus_allocation_guard", "risk": "medium", "start_line": 122, "end_line": 123},
-    {"name": "sorting_and_navigation", "risk": "high", "start_line": 408, "end_line": 1681},
-    {"name": "optional_integration_fallbacks", "risk": "high", "start_line": 1682, "end_line": 2231},
-    {"name": "panel_lifecycle", "risk": "high", "start_line": 2232, "end_line": 3643},
-    {"name": "discard_operation_ownership", "risk": "critical", "start_line": 3644, "end_line": 4260}
+    {"name": "sorting_and_navigation", "risk": "high", "start_line": 411, "end_line": 1684},
+    {"name": "optional_integration_fallbacks", "risk": "high", "start_line": 1685, "end_line": 2234},
+    {"name": "panel_lifecycle", "risk": "high", "start_line": 2235, "end_line": 3646},
+    {"name": "discard_operation_ownership", "risk": "critical", "start_line": 3647, "end_line": 4276}
   ],
   "test_item_customization.py": [
     {"name": "dirty_save_outcomes", "risk": "high", "start_line": 225, "end_line": 451},
@@ -316,7 +316,7 @@
     {"name": "character_overview_transition_retirement", "risk": "critical", "start_line": 650, "end_line": 685},
     {"name": "character_overview_refresh", "risk": "high", "start_line": 686, "end_line": 1969},
     {"name": "localization_contract", "risk": "medium", "start_line": 1970, "end_line": 3246},
-    {"name": "defaults_and_bootstrap_contract", "risk": "high", "start_line": 3247, "end_line": 4301}
+    {"name": "defaults_and_bootstrap_contract", "risk": "high", "start_line": 3247, "end_line": 4303}
   ],
   "test_settings_registry.py": [
     {"name": "duplicate_detection", "risk": "high", "start_line": 63, "end_line": 123},
@@ -351,11 +351,11 @@
     {"name": "generation_owned_reload_teardown_and_re_adoption", "risk": "critical", "start_line": 1, "end_line": 508}
   ],
   "test_curio_consecration.py": [
-    {"name": "persistent_fifo_consecration_and_native_write_boundaries", "risk": "critical", "start_line": 1, "end_line": 235}
+    {"name": "persistent_fifo_consecration_and_native_write_boundaries", "risk": "critical", "start_line": 1, "end_line": 242}
   ],
   "test_option_dependencies.py": [
     {"name": "auto_crafter_rows_bind_and_grey", "risk": "high", "start_line": 1, "end_line": 99},
-    {"name": "rule_table_is_the_single_bound_list", "risk": "high", "start_line": 100, "end_line": 161}
+    {"name": "rule_table_is_the_single_bound_list", "risk": "high", "start_line": 100, "end_line": 186}
   ],
   "test_default_drift_guard.py": [
     {"name": "literal_id_fallbacks_match_data_lua_defaults", "risk": "high", "start_line": 1, "end_line": 122}
