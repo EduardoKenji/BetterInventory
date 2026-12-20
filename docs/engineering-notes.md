@@ -141,7 +141,8 @@ A focused text field does not consume keys (checked 2026-12-16, 1.14.3). Letters
 
 BI's search switches all four off while writing (`own_typed_hotkeys`, `SearchUI.is_typing`). Do not
 hook `UIConstantElements.using_input`: it also cuts view input, including the field itself. BI's
-rename popup does not have this protection yet.
+rename popup blocks the DMF and raw-key keybinds the same way (`is_naming`); native letters are
+already off there because popups give views the null input service.
 
 ### Blocked native writes must keep the native contract
 
