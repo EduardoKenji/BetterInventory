@@ -134,8 +134,8 @@ def main() -> None:
                 "last_present_arguments = {slot_filter, item_type_filter, display_name}; return true end"
             ),
             "reorder": lua.eval(
-				"function(view, hide_unmatched) reorder_calls = reorder_calls + 1; "
-				"last_reorder_hide = hide_unmatched; return reorder_succeeds end"
+				"function(view, hide_unmatched, keep_scroll) reorder_calls = reorder_calls + 1; "
+				"last_reorder_hide = hide_unmatched; last_reorder_keep_scroll = keep_scroll == true; return reorder_succeeds end"
             ),
             "presentation_context": lua.eval(
                 "function(view) if not view.recovered_kind then return nil end; "
@@ -213,8 +213,24 @@ def main() -> None:
     assert search_runtime.update(runtime, fast_view, 4.08) is True
     assert lua.globals().reorder_calls == reorder_before + 4
     assert lua.globals().present_calls == present_before
-    lua.globals().reorder_succeeds = False
+    assert lua.globals().last_reorder_keep_scroll is False
+    # Nexus (Gruberix): equipping refreshes the same query; that reorder keeps
+    # the scroll position instead of jumping to the top. A new query does not.
+    search_runtime.refresh(runtime, fast_view, 5)
+    assert search_runtime.update(runtime, fast_view, 5.08) is True
+    assert lua.globals().reorder_calls == reorder_before + 5
+    assert lua.globals().last_reorder_keep_scroll is True
     assert search_runtime.release(runtime, fast_view) is True
+    # Nexus (Gruberix, 3.9.4): the first equip after opening the view still
+    # jumped to the top, because no reorder had recorded the empty query yet.
+    fresh_view = lua.globals().make_view("fresh", "inventory", 4)
+    search_runtime.capture_presentation(runtime, fresh_view, "slot", "type", "title")
+    assert search_runtime.update(runtime, fresh_view, 0) is False
+    search_runtime.refresh(runtime, fresh_view, 6)
+    assert search_runtime.update(runtime, fresh_view, 6.08) is True
+    assert lua.globals().last_reorder_keep_scroll is True
+    lua.globals().reorder_succeeds = False
+    assert search_runtime.release(runtime, fresh_view) is True
 
     # Empty-query captures warm rich projections in bounded 16-item slices.
     # No sort/presentation is requested by the warm-up worker, and a later
@@ -519,7 +535,7 @@ def main() -> None:
     assert search_runtime.register(runtime, other_character).query == ""
     assert next(iter(runtime.memory.items()), None) is None
     assert search_runtime.release_all(runtime) == 3
-    assert lua.globals().released_indexes == 10
+    assert lua.globals().released_indexes == 11
 
     search_runtime.clear_memory(runtime)
     assert next(iter(runtime.memory.items()), None) is None
@@ -536,7 +552,7 @@ def main() -> None:
         search_runtime.set_query(runtime, transient, "sword & uncanny & flak", index)
         search_runtime.update(runtime, transient, index + 0.08)
         search_runtime.release(runtime, transient)
-    assert lua.globals().released_indexes == 110
+    assert lua.globals().released_indexes == 111
     assert next(iter(runtime.states.items()), None) is None
 
     print("BetterInventory search runtime tests passed.")

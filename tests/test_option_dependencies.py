@@ -98,6 +98,26 @@ def main() -> None:
     for option_id in AUTO_CRAFTER_GREYED_IDS:
         assert entries[option_id].disabled is False, option_id
 
+    # Search rows grey with the search toggle; panel sizing greys with the
+    # options widget, but its focus keybind also drives the Armoury panel.
+    gated_ids = (
+        "inventory_search_remember_query",
+        "enable_inventory_search_brunt",
+        "inventory_options_panel_width",
+        "inventory_options_controller_focus_keybind",
+    )
+    harness = build(lua, module, gated_ids)
+    entries, settings, instance = harness.entries, harness.settings, harness.instance
+    instance.refresh_option_dependencies()
+    assert all(entries[option_id].disabled is False for option_id in gated_ids)
+    settings.enable_inventory_search = False
+    settings.show_inventory_options_widget = False
+    instance.refresh_option_dependencies()
+    assert entries.inventory_search_remember_query.disabled_by[1] == "option_requires_inventory_search"
+    assert entries.enable_inventory_search_brunt.disabled is True
+    assert entries.inventory_options_panel_width.disabled_by[1] == "option_requires_inventory_options_widget"
+    assert entries.inventory_options_controller_focus_keybind.disabled is False
+
     # Single source of truth: every row the refresh can grey is in the bound
     # list, and the bound list is exactly what the rule table declares.
     tracked = list(instance.TRACKED_SETTING_IDS.values())

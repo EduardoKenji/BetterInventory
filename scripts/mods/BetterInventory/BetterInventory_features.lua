@@ -23,6 +23,7 @@ local clear_controller_element_selection = PanelRuntime.clear_controller_element
 local restore_controller_element = PanelRuntime.restore_controller_element
 local set_inventory_options_panel_controller_focus = PanelRuntime.set_inventory_options_panel_controller_focus
 local INVENTORY_SORT_TOGGLE_ID = PanelDefinitions.INVENTORY_SORT_TOGGLE_ID
+local INVENTORY_FAVORITE_SORT_TOGGLE_ID = PanelDefinitions.INVENTORY_FAVORITE_SORT_TOGGLE_ID
 local INVENTORY_PERFECT_SORT_TOGGLE_ID = PanelDefinitions.INVENTORY_PERFECT_SORT_TOGGLE_ID
 local INVENTORY_SORT_LABEL_ID = PanelDefinitions.INVENTORY_SORT_LABEL_ID
 local INVENTORY_DISCARD_LABEL_ID = PanelDefinitions.INVENTORY_DISCARD_LABEL_ID
@@ -448,31 +449,17 @@ local function panel_header_entry(mod, layout, view, control_id, section_id, lab
 	end, { "hotspot" })
 end
 
-local function panel_sort_entry(mod, layout, view)
-	return panel_entry(view, INVENTORY_SORT_TOGGLE_ID, 38, inventory_sort_toggle_passes(), {
-		checked = mod:get("prioritize_equipped_favorites") ~= false,
-		label = mod:localize("prioritize_equipped_favorites_inventory_label"),
+local function panel_sort_entry(mod, layout, view, control_id, setting_id)
+	return panel_entry(view, control_id, 38, inventory_sort_toggle_passes(), {
+		checked = mod:get(setting_id) ~= false,
+		label = mod:localize(setting_id .. "_inventory_label"),
 	}, function(widget)
 		widget.content.hotspot.pressed_callback = function()
-			mod:set("prioritize_equipped_favorites", not widget.content.checked, false)
+			mod:set(setting_id, not widget.content.checked, false)
 			Features.sync_inventory_sort_setting(mod, layout)
 		end
 	end, function(widget)
-		widget.content.checked = mod:get("prioritize_equipped_favorites") ~= false
-	end, { "hotspot" })
-end
-
-local function panel_perfect_sort_entry(mod, layout, view)
-	return panel_entry(view, INVENTORY_PERFECT_SORT_TOGGLE_ID, 38, inventory_sort_toggle_passes(), {
-		checked = mod:get("prioritize_perfect_roll_weapons") ~= false,
-		label = mod:localize("prioritize_perfect_roll_weapons_inventory_label"),
-	}, function(widget)
-		widget.content.hotspot.pressed_callback = function()
-			mod:set("prioritize_perfect_roll_weapons", not widget.content.checked, false)
-			Features.sync_inventory_sort_setting(mod, layout)
-		end
-	end, function(widget)
-		widget.content.checked = mod:get("prioritize_perfect_roll_weapons") ~= false
+		widget.content.checked = mod:get(setting_id) ~= false
 	end, { "hotspot" })
 end
 
@@ -689,6 +676,7 @@ armoury_panel = ArmouryPanel.new({
 	panel_section_header_passes = panel_section_header_passes,
 	registered_views = registered_armoury_views,
 	restore_controller_element = restore_controller_element,
+	keep_controller_selection = PanelRuntime.keep_controller_selection,
 	sync_inventory_sort_setting = function(mod, layout)
 		return Features.sync_inventory_sort_setting(mod, layout)
 	end,
@@ -1038,8 +1026,9 @@ rebuild_inventory_options_panel = function(mod, layout, view)
 		end)
 
 	if not collapsed.sorting then
-		entries[#entries + 1] = panel_sort_entry(mod, layout, view)
-		entries[#entries + 1] = panel_perfect_sort_entry(mod, layout, view)
+		entries[#entries + 1] = panel_sort_entry(mod, layout, view, INVENTORY_SORT_TOGGLE_ID, "prioritize_equipped_favorites")
+		entries[#entries + 1] = panel_sort_entry(mod, layout, view, INVENTORY_FAVORITE_SORT_TOGGLE_ID, "prioritize_favorites")
+		entries[#entries + 1] = panel_sort_entry(mod, layout, view, INVENTORY_PERFECT_SORT_TOGGLE_ID, "prioritize_perfect_roll_weapons")
 	end
 
 	if item_sorting_is_enabled() and SortOptions.any_visible(mod, view._sort_options or {}, item_sorting_custom_option_start(view), #(view._sort_options or {})) then
@@ -1250,7 +1239,7 @@ Features.setup_inventory_options_panel = function(mod, layout, view, ViewElement
 
 	if not success or not panel then
 		if type(mod.error) == "function" then
-			mod:error("BetterInventory options panel could not initialize: " .. tostring(panel))
+			mod:error("BetterInventory options panel could not initialize: %s", tostring(panel))
 		end
 
 		if type(view._remove_element) == "function" then
@@ -1297,7 +1286,7 @@ Features.setup_inventory_options_panel = function(mod, layout, view, ViewElement
 		end
 
 		if type(mod.error) == "function" then
-			mod:error("BetterInventory options panel could not be configured: " .. tostring(configure_error))
+			mod:error("BetterInventory options panel could not be configured: %s", tostring(configure_error))
 		end
 
 		return false
@@ -1345,11 +1334,7 @@ Features.capture_inventory_options_panel_controller_focus = function(mod, layout
 			discard_items:disable_input(true)
 		end
 
-		local panel = view._better_inventory_options_panel
-
-		if panel and panel._grid and type(panel.selected_grid_index) == "function" and not panel:selected_grid_index() and type(panel.select_first_index) == "function" then
-			panel:select_first_index()
-		end
+		PanelRuntime.keep_controller_selection(view._better_inventory_options_panel)
 	end
 
 	return focused
@@ -1543,7 +1528,7 @@ Features.quick_discard_candidates = function(mod, layout, view, allowed_gear_ids
 	local presets_ok, profile_presets = pcall(ProfileUtils.get_profile_presets)
 
 	-- Fail closed like automatic discard: unreadable presets mean unknown protection.
-	if not presets_ok then
+	if not presets_ok or type(profile_presets) ~= "table" then
 		return {}
 	end
 
@@ -1672,10 +1657,6 @@ Features.acquire_account_operation = function(owner, view)
 	return acquire_discard_transaction(owner, view)
 end
 
-Features.clear_discard_popup = function(owner, token)
-	return discard_transaction:clear_popup(owner, token)
-end
-
 local function release_discard_transaction(owner, token)
 	local released = discard_transaction:release(owner, token)
 
@@ -1723,14 +1704,6 @@ local automatic_discard = AutomaticDiscard.new(discard_transaction, {
 	show_no_candidates_notification = show_automatic_no_candidates_notification,
 	show_popup = show_popup,
 })
-
-Features.track_automatic_read_promise = function(promise)
-	return automatic_discard:track_read_promise(promise)
-end
-
-Features.cancel_automatic_read_promise = function()
-	return automatic_discard:cancel_read_promise()
-end
 
 Features.morningstar_auto_discard_is_busy = function(mod)
 	return automatic_discard:morningstar_auto_discard_is_busy(mod)
@@ -1915,6 +1888,8 @@ local function update_inventory_options_panel(mod, layout, view, slot_kind)
 	if view._filter_panel_element and view._show_filter_panel == true then
 		set_legacy_inventory_options_visible(view, false)
 		set_options_panel_visible(view, panel, false)
+		-- Restore on the frame the filter closes, not on the next 15-frame probe.
+		view._better_inventory_composition_dirty = true
 
 		return true
 	end
@@ -2235,27 +2210,28 @@ end
 
 Features.sync_inventory_sort_setting = function(mod, layout)
 	local enabled = mod:get("prioritize_equipped_favorites") ~= false
-	local perfect_rolls_enabled = mod:get("prioritize_perfect_roll_weapons") ~= false
+	local panel_checked = {
+		[INVENTORY_SORT_TOGGLE_ID] = enabled,
+		[INVENTORY_FAVORITE_SORT_TOGGLE_ID] = mod:get("prioritize_favorites") ~= false,
+		[INVENTORY_PERFECT_SORT_TOGGLE_ID] = mod:get("prioritize_perfect_roll_weapons") ~= false,
+	}
 
 	for view in pairs(registered_inventory_views) do
 		Features.invalidate_view_composition(view)
 		local widget = view._widgets_by_name and view._widgets_by_name[INVENTORY_SORT_TOGGLE_ID]
-		local panel_widget = view._better_inventory_options_panel_widgets and view._better_inventory_options_panel_widgets[INVENTORY_SORT_TOGGLE_ID]
-		local perfect_panel_widget = view._better_inventory_options_panel_widgets and view._better_inventory_options_panel_widgets[INVENTORY_PERFECT_SORT_TOGGLE_ID]
 		local content = widget and widget.content
-		local panel_content = panel_widget and panel_widget.content
-		local perfect_panel_content = perfect_panel_widget and perfect_panel_widget.content
+		local panel_widgets = view._better_inventory_options_panel_widgets
 
 		if content then
 			content.checked = enabled
 		end
 
-		if panel_content then
-			panel_content.checked = enabled
-		end
+		for control_id, checked in pairs(panel_checked) do
+			local panel_content = panel_widgets and panel_widgets[control_id] and panel_widgets[control_id].content
 
-		if perfect_panel_content then
-			perfect_panel_content.checked = perfect_rolls_enabled
+			if panel_content then
+				panel_content.checked = checked
+			end
 		end
 
 		Features.request_inventory_resort(view)
@@ -2267,21 +2243,19 @@ Features.sync_inventory_sort_setting = function(mod, layout)
 	end
 end
 
-Features.sync_quick_discard_settings = function(mod, layout, deferred_view)
+-- Row callbacks run inside the panel grid's draw loop, where rebuilding the rows
+-- crashes the game. Only mark the views; their next update refreshes the panel.
+Features.sync_quick_discard_settings = function()
 	for view in pairs(registered_inventory_views) do
 		if not view._destroyed then
 			Features.invalidate_view_composition(view)
-
-			if view ~= deferred_view then
-				Features.update_inventory_sort_toggle(mod, layout, view)
-			end
 		end
 	end
 end
 
 -- Quick-discard and curio-acquisition panel rows resync the inventory views identically.
-Features.sync_curio_acquisition_settings = function(mod, layout, deferred_view)
-	return Features.sync_quick_discard_settings(mod, layout, deferred_view)
+Features.sync_curio_acquisition_settings = function()
+	return Features.sync_quick_discard_settings()
 end
 
 Features.bind_inventory_sort_toggle = function(mod, layout, view)
@@ -2363,13 +2337,13 @@ Features.bind_inventory_sort_toggle = function(mod, layout, view)
 		end
 	end
 
-	local function bind_stepper(scenegraph_id, setting_id)
+	local function bind_stepper(scenegraph_id, setting_id, default_value)
 		local setting_widget = view._widgets_by_name and view._widgets_by_name[scenegraph_id]
 		local setting_content = setting_widget and setting_widget.content
 		local decrease_hotspot = setting_content and setting_content.decrease_hotspot
 		local increase_hotspot = setting_content and setting_content.increase_hotspot
 		local function change_value(delta)
-			local value = math.clamp(math.floor(tonumber(mod:get(setting_id)) or 0) + delta, 0, 500)
+			local value = math.clamp(math.floor(tonumber(mod:get(setting_id)) or default_value) + delta, 0, 500)
 
 			mod:set(setting_id, value, false)
 			Features.sync_quick_discard_settings(mod, layout)
@@ -2388,13 +2362,13 @@ Features.bind_inventory_sort_toggle = function(mod, layout, view)
 		end
 	end
 
-	bind_stepper(INVENTORY_DISCARD_MAX_LEVEL_ID, "quick_discard_max_item_level")
+	bind_stepper(INVENTORY_DISCARD_MAX_LEVEL_ID, "quick_discard_max_item_level", 490)
 	bind_checkbox(INVENTORY_DISCARD_MELEE_ID, "quick_discard_include_melee")
 	bind_checkbox(INVENTORY_DISCARD_RANGED_ID, "quick_discard_include_ranged")
 	bind_checkbox(INVENTORY_DISCARD_CURIO_ID, "quick_discard_include_curios")
 	bind_checkbox(INVENTORY_DISCARD_PROTECTION_ID, "quick_discard_protect_perfect_weapons")
 	bind_checkbox(INVENTORY_DISCARD_CURIO_PROTECTION_ID, "quick_discard_protect_high_level_curios")
-	bind_stepper(INVENTORY_DISCARD_CURIO_LEVEL_ID, "quick_discard_curio_protection_level")
+	bind_stepper(INVENTORY_DISCARD_CURIO_LEVEL_ID, "quick_discard_curio_protection_level", 410)
 end
 
 Features.unregister_inventory_view = function(view)

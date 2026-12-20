@@ -477,6 +477,30 @@ def main() -> None:
     )
     assert logout_calls == "new:curio,new:discard", logout_calls
 
+    # A module that fails to load gets a no-op fallback. Table defaults are
+    # sub-domains that runtime indexes (FeatureDomains.markers.update), so they
+    # must stay tables, and unknown entries must stay callable.
+    start = bootstrap.index("local function no_op_fallback(defaults)")
+    stop = bootstrap.index("local CraftingMechanicusModifyView")
+    fallback_lua = LuaRuntime(unpack_returned_tuples=True)
+    fallback_result = fallback_lua.execute(
+        "local errors = 0 local mod = {error = function() errors = errors + 1 end}\n"
+        + bootstrap[start:stop]
+        + """
+        local domains = no_op_module(nil, "feature_domains", {
+            global_store = {},
+            markers = {update = function() return 0 end},
+        })
+        assert(domains.markers.update(1) == 0)
+        assert(type(domains.markers.release_grid) == "function")
+        assert(domains.global_store.normalize_widgets({}, 34) == nil)
+        local loaded = {}
+        assert(no_op_module(loaded, "loaded", {}) == loaded)
+        return errors
+        """
+    )
+    assert fallback_result == 1, fallback_result
+
     print("BetterInventory hot-reload lifecycle checks passed.")
 
 

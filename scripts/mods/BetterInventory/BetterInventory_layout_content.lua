@@ -1,8 +1,20 @@
 local Content = {}
 local columns
 local item_customization_provider
-local tracked_item_customization_widgets = setmetatable({}, { __mode = "k" })
-local NO_ITEM_CUSTOMIZATION = {}
+-- DMF io_dofile does not cache, so each loader gets its own instance of this
+-- module. Caches live on the mod so clear/invalidate reach every instance.
+local caches = get_mod("BetterInventory")._better_inventory_layout_content_caches
+
+if not caches then
+	caches = {
+		no_customization = {},
+		projected = setmetatable({}, { __mode = "k" }),
+		tracked = setmetatable({}, { __mode = "k" }),
+	}
+	get_mod("BetterInventory")._better_inventory_layout_content_caches = caches
+end
+
+local NO_ITEM_CUSTOMIZATION = caches.no_customization
 local CUSTOM_NAME_STYLE_IDS = {
 	"display_name",
 	"better_inventory_name_it_curio_name",
@@ -156,23 +168,17 @@ local WEAPON_MODIFIER_LABELS = {
 	loc_stats_display_arc_stat = { "weapon_modifier_arc_efficiency", "ARC" },
 	loc_stats_display_cleave_damage_and_targets_stat = { "weapon_modifier_cleave_efficiency", "CLVE" },
 }
-local QUICK_LOOK_CARD_PROJECTED_VALUES_CACHE = setmetatable({}, {
-	__mode = "k",
-})
-
 Content.clear_runtime_caches = function()
 	-- Darktide's gear service can keep item tables alive for the process lifetime,
 	-- so weak keys alone do not retire projected records after their UI closes.
-	QUICK_LOOK_CARD_PROJECTED_VALUES_CACHE = setmetatable({}, {
-		__mode = "k",
-	})
-	tracked_item_customization_widgets = setmetatable({}, { __mode = "k" })
+	caches.projected = setmetatable({}, { __mode = "k" })
+	caches.tracked = setmetatable({}, { __mode = "k" })
 end
 
 Content.invalidate_item_customization_tracking = function()
 	-- Customization mutations are rare. Drop only weak reconciliation records so
 	-- each visible card resolves its live record once on the next native update.
-	tracked_item_customization_widgets = setmetatable({}, { __mode = "k" })
+	caches.tracked = setmetatable({}, { __mode = "k" })
 end
 local CURIO_PRIMARY_COLOR_DEFINITIONS = {
 	gadget_innate_health_increase = {
@@ -1273,7 +1279,7 @@ end
 local function cache_projected_weapon_modifier_records(item, current_expertise, maximum_expertise, records, failed)
 	local cached_records = records or false
 
-	QUICK_LOOK_CARD_PROJECTED_VALUES_CACHE[item] = {
+	caches.projected[item] = {
 		current_expertise = current_expertise,
 		failed = failed == true,
 		maximum_expertise = maximum_expertise,
@@ -1288,7 +1294,7 @@ local function projected_weapon_modifier_records(mod, item)
 		return
 	end
 
-	local cached = QUICK_LOOK_CARD_PROJECTED_VALUES_CACHE[item]
+	local cached = caches.projected[item]
 
 	-- A malformed or newly introduced weapon record must not be retried from a
 	-- visibility callback every draw. View teardown/settings refresh clears this
@@ -1804,7 +1810,7 @@ local function apply_custom_color(style, color, field_name)
 end
 
 local function restore_item_customization_style(widget)
-	tracked_item_customization_widgets[widget] = nil
+	caches.tracked[widget] = nil
 
 	local style = widget and widget.style
 
@@ -1848,7 +1854,7 @@ local function live_item_customization_record(mod, widget)
 	local background_color = customization and customization.background_color
 
 	if type(name_color) ~= "table" and type(background_color) ~= "table" then
-		tracked_item_customization_widgets[widget] = NO_ITEM_CUSTOMIZATION
+		caches.tracked[widget] = NO_ITEM_CUSTOMIZATION
 
 		return NO_ITEM_CUSTOMIZATION
 	end
@@ -1866,7 +1872,7 @@ local function live_item_customization_record(mod, widget)
 		preserve_shading = preserve_shading == true,
 	}
 
-	tracked_item_customization_widgets[widget] = record
+	caches.tracked[widget] = record
 
 	return record
 end
@@ -1945,7 +1951,7 @@ local function apply_item_customization_style(mod, widget, element)
 	apply_custom_color(style.rarity_tag, background_color, "color")
 
 	if type(name_color) == "table" or type(background_color) == "table" then
-		tracked_item_customization_widgets[widget] = {
+		caches.tracked[widget] = {
 			element = element or false,
 			name_color = name_color,
 			background_color = background_color,
@@ -1954,12 +1960,12 @@ local function apply_item_customization_style(mod, widget, element)
 	else
 		-- Keep one shared negative sentinel. Ordinary cards then avoid a persisted
 		-- customization lookup every frame while adding no per-card record table.
-		tracked_item_customization_widgets[widget] = NO_ITEM_CUSTOMIZATION
+		caches.tracked[widget] = NO_ITEM_CUSTOMIZATION
 	end
 end
 
 Content.reapply_tracked_item_customization_style = function(mod, widget)
-	local record = tracked_item_customization_widgets[widget]
+	local record = caches.tracked[widget]
 
 	if record == NO_ITEM_CUSTOMIZATION then
 		return false

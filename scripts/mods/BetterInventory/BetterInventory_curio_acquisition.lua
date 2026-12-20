@@ -25,6 +25,7 @@ local MAX_ROTATION_WAIT_ATTEMPTS = 6
 local RETRY_DELAY = 5
 local SCHEDULER_POLL_INTERVAL = 1
 local STORE_ROTATION_GRACE_MS = 5000
+local MAX_NEAR_MISS_LINES = 5
 local MAX_PENDING_REPORT_ITEMS = 8
 local MAX_PENDING_REPORTS = 8
 local MAX_ERROR_TEXT_LENGTH = 1000
@@ -132,7 +133,8 @@ state.read_promise_container = new_read_promise_container()
 
 local function log_info(mod, message)
 	if mod and type(mod.info) == "function" then
-		mod:info("[Automatic Curio Buyer] " .. message)
+		-- DMF treats the first argument as a string.format template; "21% Health" is not one.
+		mod:info("%s", "[Automatic Curio Buyer] " .. message)
 	end
 end
 
@@ -148,6 +150,7 @@ local function new_scan_diagnostics()
 		enabled_profiles = 0,
 		eligible = 0,
 		exclusions = {},
+		near_misses = {},
 		offer_errors = 0,
 		offer_errors_logged = 0,
 		offers = 0,
@@ -616,16 +619,6 @@ local function notify(mod, title_id, description, final_line, final_line_color)
 	return success
 end
 
-local function notify_no_eligible(mod)
-	if mod:get("automatic_curio_disable_no_eligible_notification") == true then
-		return false
-	end
-
-	notify(mod, "automatic_curio_none_title", mod:localize("automatic_curio_none_description"))
-
-	return true
-end
-
 local function color_channel(mod, setting_id, fallback)
 	local value = tonumber(mod:get(setting_id)) or fallback
 
@@ -659,6 +652,43 @@ local function candidate_lines(mod, candidates, partial_failure)
 	end
 
 	return table.concat(lines, "\n")
+end
+
+local function skip_reason(mod, miss)
+	return string.format("%s (%d)", mod:localize(miss.skip_id), miss.skip_limit)
+end
+
+-- Curios with a wanted primary roll that another rule kept from being bought.
+-- Always logged: without a reason, a skip is indistinguishable from a bug.
+local function log_near_misses(mod, near_misses)
+	for index = 1, #near_misses do
+		local miss = near_misses[index]
+
+		log_info(mod, string.format("Not bought: %s(%s) %s%s %s, item level %s: %s.", tostring(miss.character_name or "?"), tostring(miss.class_name), tostring(miss.primary_value), miss.primary_config.unit, mod:localize(miss.primary_config.label_id), tostring(miss.item_level), skip_reason(mod, miss)))
+	end
+end
+
+local function notify_no_eligible(mod, near_misses)
+	if mod:get("automatic_curio_disable_no_eligible_notification") == true then
+		return false
+	end
+
+	local lines = {}
+
+	for index = 1, math.min(#near_misses, MAX_NEAR_MISS_LINES) do
+		local miss = near_misses[index]
+
+		lines[index] = candidate_line(mod, miss) .. " - " .. skip_reason(mod, miss)
+	end
+
+	local description = #lines > 0 and mod:localize("automatic_curio_near_miss_header") .. "\n" .. table.concat(lines, "\n") or mod:localize("automatic_curio_none_description")
+
+	-- The reasons invite a settings change, which a consumed rotation ignores until the next refresh.
+	local hint = #lines > 0 and mod:get("automatic_curio_once_per_store_rotation") ~= false and mod:localize("automatic_curio_near_miss_hint") or nil
+
+	notify(mod, "automatic_curio_none_title", description, hint, Color.white(255, true))
+
+	return true
 end
 
 local function format_currency(value)
@@ -803,7 +833,7 @@ local function persist_pending_report(mod, account_key, report)
 	entry.pending_reports = pending_reports
 	history.accounts[account_key] = entry
 
-	local success = pcall(mod.set, mod, ROTATION_HISTORY_SETTING_ID, history, false)
+	local success = pcall(mod.set, mod, ROTATION_HISTORY_SETTING_ID, CurioLedger.persistable_rotation_history(history), false)
 
 	if not success then
 		log_info(mod, "Could not persist the pending Automatic Curio Buyer report; the confirmed result remains in the current session log.")
@@ -901,7 +931,7 @@ local function deliver_pending_report(mod)
 	end
 
 	entry.pending_reports = remaining_reports
-	local success = pcall(mod.set, mod, ROTATION_HISTORY_SETTING_ID, history, false)
+	local success = pcall(mod.set, mod, ROTATION_HISTORY_SETTING_ID, CurioLedger.persistable_rotation_history(history), false)
 
 	if not success then
 		table.insert(remaining_reports, 1, report)
@@ -977,7 +1007,7 @@ local function finish_pass()
 	state.scheduled_reason = nil
 end
 
-local function purchase_candidates(mod, token, candidates, boundary_ms, owned_policy)
+local function purchase_candidates(mod, token, candidates, boundary_ms, owned_policy, near_misses)
 	local purchased = {}
 	local consecrate_purchases = mod:get("automatic_curio_consecrate_transcendent") ~= false
 	local insufficient = {}
@@ -1088,6 +1118,10 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 					tonumber(owned_policy and owned_policy.target) or 0
 				))
 
+				candidate.skip_id = "automatic_curio_skip_owned"
+				candidate.skip_limit = owned_policy.target
+				near_misses[#near_misses + 1] = candidate
+
 				return
 			end
 
@@ -1129,6 +1163,7 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 		end
 
 		finish_pass()
+		log_near_misses(mod, near_misses)
 
 		if not claim_report() then
 			return
@@ -1143,7 +1178,7 @@ local function purchase_candidates(mod, token, candidates, boundary_ms, owned_po
 		if any_reported then
 			log_info(mod, string.format("Purchase pass completed with %d purchase(s) and %d insufficient-funds match(es).", #purchased, #insufficient))
 		else
-			notify_no_eligible(mod)
+			notify_no_eligible(mod, near_misses)
 			log_diagnostic(mod, "No eligible Curios were available after final revalidation.")
 		end
 	end):catch(function(error_value)
@@ -1185,10 +1220,11 @@ local function schedule_scan_retry(mod, token, error_value)
 		if state.rotation_wait_attempts >= MAX_ROTATION_WAIT_ATTEMPTS then
 			-- A persistent boundary mismatch must not refetch every profile and
 			-- storefront for the whole session. Give up without committing the
-			-- boundary; the next context entry or settings change retries, and an
-			-- unproven boundary must not arm the store-refresh rescan.
-			state.rotation_boundary_ms = nil
+			-- boundary, say so, and let the idle rescan try again after the next
+			-- hourly refresh; clearing it here stopped the buyer until re-entry.
+			state.rotation_boundary_ms = fallback_rotation_boundary(server_time())
 			finish_pass()
+			notify(mod, "automatic_curio_failed_title", mod:localize("automatic_curio_failed_description"))
 			log_info(mod, "Store rotation did not publish after bounded waits; stopping this pass without consuming the rotation: " .. error_text(error_value))
 			return
 		end
@@ -1210,6 +1246,8 @@ local function schedule_scan_retry(mod, token, error_value)
 		state.scheduled_reason = "retry"
 		log_info(mod, string.format("Scan attempt %d failed; scheduling a bounded retry: %s", state.scan_attempts, error_text(error_value)))
 	else
+		-- As above: an expired boundary left here re-arms the failed scan every few seconds.
+		state.rotation_boundary_ms = fallback_rotation_boundary(server_time())
 		finish_pass()
 		notify(mod, "automatic_curio_failed_title", mod:localize("automatic_curio_failed_description"))
 		log_info(mod, "Scan failed after bounded retries: " .. error_text(error_value))
@@ -1241,6 +1279,7 @@ local function start_scan(mod)
 		end
 
 		local candidates = scan_result.candidates
+		local near_misses = scan_result.near_misses or {}
 		local boundary = scan_result.rotation_boundary_ms or fallback_rotation_boundary(server_time())
 
 		if not boundary then
@@ -1258,9 +1297,10 @@ local function start_scan(mod)
 		if #candidates == 0 then
 			commit_rotation_boundary(mod, boundary, state.active_context)
 			finish_pass()
-			notify_no_eligible(mod)
+			log_near_misses(mod, near_misses)
+			notify_no_eligible(mod, near_misses)
 		else
-			purchase_candidates(mod, token, candidates, boundary, scan_result.owned_policy)
+			purchase_candidates(mod, token, candidates, boundary, scan_result.owned_policy, near_misses)
 		end
 	end):catch(function(error_value)
 		schedule_scan_retry(mod, token, error_value)
@@ -1708,7 +1748,7 @@ CurioAcquisition.defer_for_account_operation = function(mod)
 		state.scheduled_reason = state.scheduled and "account_operation_deferred" or nil
 		-- The boundary was consumed by the first purchase; let the resumed pass
 		-- finish the remaining candidates (bought offers stay in processed keys).
-		if state.scheduled and state.pass_dispatched then
+		if state.scheduled and state.started and state.pass_dispatched then
 			state.resume_consumed_rotation = true
 		end
 		state.started = false

@@ -192,17 +192,6 @@ local function format_probe(snapshot)
 	)
 end
 
-local function format_plan(plan)
-	if not plan then
-		return "Read-only planner is waiting for probe data."
-	end
-
-	local preflight = plan.preflight and plan.preflight.summary or "preflight unavailable"
-	local estimate = plan.estimate and plan.estimate.summary or "estimate unavailable"
-
-	return string.format("%s | %s | %s", preflight, estimate, plan.mode_note or "sequential requests")
-end
-
 local function format_catalog(catalog)
 	if not catalog or catalog.available ~= true then
 		return "Weapon trait discovery unavailable: " .. tostring(catalog and catalog.reason or "unknown reason")
@@ -458,9 +447,6 @@ local function reporter(ui_panel)
 				local message = format_catalog_failure(payload)
 				log("error", "Auto Crafter Helper " .. message)
 				notify(localize("auto_crafter_notification_title"), message)
-			elseif kind == "plan_preview" then
-				log("info", "Auto Crafter Helper read-only plan preview: " .. format_plan(payload and payload.plan))
-				notify(localize("auto_crafter_notification_title"), format_plan(payload and payload.plan))
 			elseif kind == "mutation_blocked" then
 				if ui_panel then
 					ui_panel:set_phase("mutation_blocked")
@@ -1180,9 +1166,6 @@ function AutoCrafter.configure(dependencies)
 		is_myfavorites_available = dependencies.is_myfavorites_available,
 		myfavorites_color_preview = dependencies.myfavorites_color_preview,
 		settings = settings_adapter(),
-		preview_plan = function()
-			return controller and controller:preview_plan() or false
-		end,
 		select_manual_mark = function(offer_id, master_id)
 			return controller and controller:select_manual_mark(offer_id, master_id) or false
 		end,
@@ -1268,6 +1251,7 @@ function AutoCrafter.configure(dependencies)
 		games_lantern_import_snapshot = function()
 			return games_lantern_import and games_lantern_import:presentation_snapshot() or nil
 		end,
+		is_typing = dependencies.is_typing,
 		games_lantern_paste = function()
 			-- The Paste button and Ctrl+V are the explicit replacement action.
 			local queue_state = games_lantern_queue and games_lantern_queue:snapshot()

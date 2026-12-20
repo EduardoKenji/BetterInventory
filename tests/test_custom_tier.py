@@ -349,6 +349,27 @@ def main() -> None:
     custom_tier.refresh(mod)
     assert custom_tier.on_setting_changed(mod, "unrelated_setting") is False
 
+    # red_weapons_at_home added by a hot reload captures our wrapper as its original;
+    # adopting its wrapper in return made every rarity lookup recurse forever.
+    lua.execute(
+        '''
+        test_items.original_rarity_color = test_items.rarity_color
+        test_items.original_rarity_display_name = test_items.rarity_display_name
+        test_items.rarity_color = function(item)
+            local color, color_dark = test_items.original_rarity_color(item)
+            return color, color_dark
+        end
+        test_items.rarity_display_name = function(item)
+            local name = test_items.original_rarity_display_name(item)
+            return name
+        end
+        '''
+    )
+    custom_tier.install(mod)
+    late_red_color, _ = items.rarity_color(weapon("WEAPON_MELEE", 100, []))
+    assert [late_red_color[index] for index in range(1, 5)] == [255, 145, 70, 40]
+    assert items.rarity_display_name(weapon("WEAPON_MELEE", 100, [])) == "Transcendent"
+
     overview_source = (MODULE_PATH.parent / "BetterInventory_character_overview_ui.lua").read_text(encoding="utf-8")
     assert 'string.sub(setting_id, 1, #"custom_tier_") == "custom_tier_"' in overview_source
 

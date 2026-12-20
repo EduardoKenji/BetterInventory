@@ -232,7 +232,7 @@ end
 
 local function log_failure(mod, message)
 	if mod and type(mod.error) == "function" then
-		mod:error("[Equipment Persistence] " .. tostring(message))
+		mod:error("[Equipment Persistence] %s", tostring(message))
 	end
 end
 

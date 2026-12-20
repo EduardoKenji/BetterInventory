@@ -2035,7 +2035,8 @@ function Controller.new(dependencies)
 		self._last_progress_elapsed = 0
 		self._failure_at = nil
 		-- This session's unfinished result stays resumable (see _find_inventory_base).
-		local previous_result = self._phase ~= "phase4_complete" and self._search and self._search.result
+		-- Not keyed on _phase: a later probe or catalog refresh moves it off "phase4_complete".
+		local previous_result = self._search and not self._search.completed and self._search.result
 		self._resume_gear_id = previous_result and previous_result.gear_id or nil
 		self._search = {
 			acquisition_mode = acquisition_mode,
@@ -2903,20 +2904,6 @@ function Controller.new(dependencies)
 
 	function self:needs_update()
 		return enabled() and (self._view_is_valid == true or self._operation_inflight == true or self._operation_quarantined == true or (tonumber(self._auxiliary_inflight_count) or 0) > 0 or run_is_active() == true)
-	end
-
-	function self:preview_plan()
-		if not self._snapshot then
-			return false
-		end
-
-		self:_refresh_plan("manual_preview")
-		self._phase = "plan_preview"
-		report("plan_preview", {
-			plan = self._plan,
-		})
-
-		return true
 	end
 
 	function self:shutdown()

@@ -152,7 +152,7 @@ end
 -- reorder API instead. Hide omits unmatched entries only from visible layout;
 -- canonical `_grid_layout` stays complete. Two retained buffers ensure grid
 -- never observes an array being cleared for next query.
-local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatched, normalize_global_store_widgets)
+local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatched, normalize_global_store_widgets, keep_scroll)
 	local item_grid = view and view._item_grid
 	local source = item_grid and item_grid._grid_layout
 	local alignments = item_grid and item_grid._all_grid_alignment_widgets
@@ -294,6 +294,9 @@ local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatch
 		table.insert(target, math.min(positions[index], #target + 1), anchors[index])
 	end
 
+	-- update_grid_layout selects index 1 and scrolls to it.
+	local scrolled_ok, scrolled = pcall(item_grid.length_scrolled, item_grid)
+
 	item_grid:update_grid_layout(target)
 
 	-- GlobalStore may rebind its combined class-glyph/name field while retaining
@@ -312,6 +315,15 @@ local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatch
 				item_grid._grid._selected_grid_index = index
 				break
 			end
+		end
+	end
+
+	if keep_scroll and scrolled_ok and tonumber(scrolled) then
+		local length_ok, length = pcall(item_grid.scroll_length, item_grid)
+
+		if length_ok and tonumber(length) and length > 0 then
+			-- Instant also cancels the scroll-to-top animation update_grid_layout started.
+			pcall(item_grid.set_scrollbar_progress, item_grid, math.max(0, math.min(1, scrolled / length)), true)
 		end
 	end
 
@@ -434,8 +446,8 @@ Integration.new = function(mod, dependencies)
 		project = SearchIndex.project,
 		query = SearchQuery,
 		rarity_aliases = SearchIndex.rarity_aliases,
-		reorder = function(view, hide_unmatched)
-			return reorder_existing_grid(view, dependencies.configure_sort, runtime, hide_unmatched, dependencies.NormalizeGlobalStoreWidgets)
+		reorder = function(view, hide_unmatched, keep_scroll)
+			return reorder_existing_grid(view, dependencies.configure_sort, runtime, hide_unmatched, dependencies.NormalizeGlobalStoreWidgets, keep_scroll)
 		end,
 		release_grid = function(view)
 			if type(view) == "table" then

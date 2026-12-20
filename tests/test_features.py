@@ -859,6 +859,18 @@ def main() -> None:
     assert stepper_widget.content.increase_hotspot.is_selected is True
     panel_focus_input.actions["navigate_right_continuous"] = False
 
+    # A panel rebuild drops the grid selection; focus returns to the same row, not row 1.
+    focus_panel = panel_focus_view._better_inventory_options_panel
+    focus_panel._grid_widgets = lua.eval(
+        '{{content = {entry = {control_id = "first_row"}}}}'
+    )
+    focus_panel._grid_widgets[2] = stepper_widget
+    focus_panel.selected = 2
+    assert features.capture_inventory_options_panel_controller_focus(mod, layout, panel_focus_view, panel_focus_input) is True
+    focus_panel.selected = None
+    assert features.capture_inventory_options_panel_controller_focus(mod, layout, panel_focus_view, panel_focus_input) is True
+    assert focus_panel.selected == 2
+
     panel_focus_input.actions["navigate_secondary_right_pressed"] = True
     assert (
         features.capture_inventory_options_panel_controller_focus(
@@ -1317,6 +1329,8 @@ def main() -> None:
     )
     assert features.setup_armoury_native_sort_panel(mod, layout, armoury_view, lua.table_from({})) is True
     assert armoury_view._better_inventory_armoury_native_sort_panel.visible is True
+    # The first frame is sized to its rows, not the 520 maximum.
+    assert globals_.TestArmouryPanel.grid_height < 520
     assert globals_.TestArmouryPanel.pivot_x == 1450
     assert globals_.TestArmouryPanel.pivot_y == 100
     pivot_set_calls_after_setup = globals_.TestArmouryPanel.pivot_set_calls
@@ -1464,14 +1478,17 @@ def main() -> None:
     assert globals_.TestArmouryPanel.pivot_x == 1424
     assert globals_.TestArmouryPanel.pivot_y == 175
     assert globals_.TestArmouryPanel.entries[1].initial_content.label == "inventory_sorting_inventory_label"
-    assert globals_.TestArmouryPanel.entries[4].initial_content.label == "armoury_native_sorting_header"
-    assert len(globals_.TestArmouryPanel.entries) == 5
-    # Unset settings (first load) show both priorities on, like data.lua.
-    assert globals_.TestArmouryPanel.entries[3].option_index == "priority_prioritize_perfect_roll_weapons"
+    assert globals_.TestArmouryPanel.entries[5].initial_content.label == "armoury_native_sorting_header"
+    assert len(globals_.TestArmouryPanel.entries) == 6
+    # Equipped and favorited items are separate priorities.
+    assert globals_.TestArmouryPanel.entries[2].option_index == "priority_prioritize_equipped_favorites"
+    assert globals_.TestArmouryPanel.entries[3].option_index == "priority_prioritize_favorites"
+    # Unset settings (first load) show every priority on, like data.lua.
+    assert globals_.TestArmouryPanel.entries[4].option_index == "priority_prioritize_perfect_roll_weapons"
     saved_perfect_priority = mod.settings.prioritize_perfect_roll_weapons
     mod.settings.prioritize_perfect_roll_weapons = None
     unset_priority_widget = lua.table_from({"content": lua.table_from({})})
-    globals_.TestArmouryPanel.entries[3].refresh(unset_priority_widget)
+    globals_.TestArmouryPanel.entries[4].refresh(unset_priority_widget)
     assert unset_priority_widget.content.checked is True
     mod.settings.prioritize_perfect_roll_weapons = saved_perfect_priority
     priority_passes = globals_.TestArmouryPanel.entries[2].pass_template
@@ -1482,18 +1499,18 @@ def main() -> None:
 
     option_widget = lua.table_from({"content": lua.table_from({})})
     option_blueprint = globals_.TestArmouryPanel.blueprints.better_inventory_armoury_native_sort
-    option_blueprint.init(None, option_widget, globals_.TestArmouryPanel.entries[5])
+    option_blueprint.init(None, option_widget, globals_.TestArmouryPanel.entries[6])
     option_widget.content.hotspot.pressed_callback()
     assert armoury_view._item_grid.triggered_sort_index == 1
 
     native_header_widget = lua.table_from({"content": lua.table_from({})})
     header_blueprint = globals_.TestArmouryPanel.blueprints.better_inventory_armoury_native_sort
-    header_blueprint.init(None, native_header_widget, globals_.TestArmouryPanel.entries[4])
+    header_blueprint.init(None, native_header_widget, globals_.TestArmouryPanel.entries[5])
     native_header_widget.content.hotspot.pressed_callback()
     features.update_armoury_native_sort_panel(armoury_view)
-    assert len(globals_.TestArmouryPanel.entries) == 4
-    assert globals_.TestArmouryPanel.entries[4].initial_content.label == "armoury_native_sorting_header"
-    assert globals_.TestArmouryPanel.entries[4].initial_content.chevron == ">"
+    assert len(globals_.TestArmouryPanel.entries) == 5
+    assert globals_.TestArmouryPanel.entries[5].initial_content.label == "armoury_native_sorting_header"
+    assert globals_.TestArmouryPanel.entries[5].initial_content.chevron == ">"
 
     header_widget = lua.table_from({"content": lua.table_from({})})
     header_blueprint.init(None, header_widget, globals_.TestArmouryPanel.entries[1])
@@ -1772,6 +1789,13 @@ def main() -> None:
     candidates = features.quick_discard_candidates(mod, layout, quick_discard_view)
     assert len(candidates) == 1
     assert candidates[1].gear_id == "eligible"
+
+    # Native get_profile_presets returns nil before save data loads; that is
+    # unknown preset protection, so manual discard fails closed like automatic.
+    saved_presets = globals_.TestProfileUtils.presets
+    globals_.TestProfileUtils.presets = None
+    assert len(features.quick_discard_candidates(mod, layout, quick_discard_view)) == 0
+    globals_.TestProfileUtils.presets = saved_presets
 
     # A legacy equipped item whose level cannot be read must protect its entire
     # item category instead of crashing manual discard or weakening the ceiling.
@@ -2263,6 +2287,8 @@ def main() -> None:
         "better_inventory_discard_mode"
     ].content.hotspot.pressed_callback()
     assert mod.settings.quick_discard_mode == "automatic"
+    # Clicks only mark the view; its next update refreshes the controls.
+    features.update_inventory_sort_toggle(mod, layout, quick_discard_view)
     assert (
         quick_discard_view._widgets_by_name[
             "better_inventory_discard_label"
@@ -2283,6 +2309,7 @@ def main() -> None:
         "better_inventory_discard_max_level"
     ].content.decrease_hotspot.pressed_callback()
     assert mod.settings.quick_discard_max_item_level == 490
+    features.update_inventory_sort_toggle(mod, layout, quick_discard_view)
     assert (
         quick_discard_view._widgets_by_name[
             "better_inventory_discard_max_level"
@@ -2293,6 +2320,7 @@ def main() -> None:
         "better_inventory_discard_ranged"
     ].content.hotspot.pressed_callback()
     assert mod.settings.quick_discard_include_ranged is False
+    features.update_inventory_sort_toggle(mod, layout, quick_discard_view)
     assert (
         quick_discard_view._widgets_by_name[
             "better_inventory_discard_ranged"
@@ -2308,10 +2336,18 @@ def main() -> None:
     assert curio_level_widget.content.visible is True
     curio_protection_widget.content.hotspot.pressed_callback()
     assert mod.settings.quick_discard_protect_high_level_curios is False
+    features.update_inventory_sort_toggle(mod, layout, quick_discard_view)
     assert curio_level_widget.content.visible is False
     curio_protection_widget.content.hotspot.pressed_callback()
     assert mod.settings.quick_discard_protect_high_level_curios is True
+    features.update_inventory_sort_toggle(mod, layout, quick_discard_view)
     assert curio_level_widget.content.visible is True
+    # An unset level steps from its data.lua default (410), never from 0.
+    saved_curio_level = mod.settings.quick_discard_curio_protection_level
+    mod.settings.quick_discard_curio_protection_level = None
+    curio_level_widget.content.increase_hotspot.pressed_callback()
+    assert mod.settings.quick_discard_curio_protection_level == 420
+    mod.settings.quick_discard_curio_protection_level = saved_curio_level
 
     quick_discard_view._better_inventory_grid_expansion = 80
     quick_discard_view._weapon_stats = view._weapon_stats
@@ -2554,7 +2590,7 @@ def main() -> None:
     assert prototype_panel.menu_settings.top_padding == 4
     assert prototype_panel.menu_settings.bottom_chin == 4
     assert prototype_panel._ui_scenegraph.grid_content_pivot.position[1] == 10
-    assert len(prototype_panel.layout) == 19
+    assert len(prototype_panel.layout) == 20
     assert prototype_panel.grid_height == 360
     # X follows the weapon-information right edge; Y independently follows the
     # bottom edge of Darktide's native Marks/Cosmetics/Inspect buttons.
@@ -2604,6 +2640,15 @@ def main() -> None:
     assert prototype_panel.input_disabled is False
 
     assert prototype_panel.widgets["better_inventory_perfect_sort_priority"] is not None
+    # The favorites toggle writes only its own setting.
+    favorite_toggle = prototype_panel.widgets["better_inventory_favorite_sort_priority"]
+    saved_equipped_priority = mod.settings.prioritize_equipped_favorites
+    assert favorite_toggle.content.checked is True
+    favorite_toggle.content.hotspot.pressed_callback()
+    assert mod.settings.prioritize_favorites is False
+    assert mod.settings.prioritize_equipped_favorites == saved_equipped_priority
+    assert prototype_panel.widgets["better_inventory_favorite_sort_priority"].content.checked is False
+    mod.settings.prioritize_favorites = None
     # Unset (first load) shows the perfect-roll priority on, like data.lua.
     saved_perfect_priority = mod.settings.prioritize_perfect_roll_weapons
     mod.settings.prioritize_perfect_roll_weapons = None
@@ -2767,7 +2812,7 @@ def main() -> None:
     curio_protection_widget.content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.quick_discard_protect_high_level_curios is False
-    assert len(prototype_panel.layout) == 18
+    assert len(prototype_panel.layout) == 19
     assert prototype_panel.widgets["better_inventory_discard_curio_level"] is None
     assert prototype_panel.widgets["better_inventory_discard_curio_types"] is not None
     curio_protection_widget = prototype_panel.widgets[
@@ -2776,16 +2821,23 @@ def main() -> None:
     curio_protection_widget.content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.quick_discard_protect_high_level_curios is True
-    assert len(prototype_panel.layout) == 19
+    assert len(prototype_panel.layout) == 20
     assert prototype_panel.widgets["better_inventory_discard_curio_level"] is not None
 
     # The Automatic-only confirmation checkbox owns a dedicated panel row. Mode
     # changes defer structural rebuilding until the next safe view update.
     mode_widget.content.hotspot.pressed_callback()
     assert mod.settings.quick_discard_mode == "automatic"
-    assert len(prototype_panel.layout) == 19
-    features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert len(prototype_panel.layout) == 20
+    # Row callbacks run inside the grid's draw loop, so no other row may rebuild
+    # the now outdated panel either; that crashed the native draw.
+    stale_type_widget = prototype_panel.widgets["better_inventory_discard_curio_types"]
+    stale_type_widget.content.health_hotspot.pressed_callback()
+    assert len(prototype_panel.layout) == 20
+    stale_type_widget.content.health_hotspot.pressed_callback()
+    assert mod.settings.quick_discard_keep_health_curios is True
+    features.update_inventory_sort_toggle(mod, layout, prototype_view)
+    assert len(prototype_panel.layout) == 21
     skip_widget = prototype_panel.widgets["better_inventory_discard_skip_confirmation"]
     assert skip_widget.content.checked is True
     skip_widget.content.hotspot.pressed_callback()
@@ -2795,7 +2847,7 @@ def main() -> None:
     mode_widget.content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.quick_discard_mode == "manual"
-    assert len(prototype_panel.layout) == 19
+    assert len(prototype_panel.layout) == 20
     assert prototype_panel.widgets["better_inventory_discard_skip_confirmation"] is None
 
     # Automatic Curio Buyer is always discoverable as a separate section. Its
@@ -2809,7 +2861,7 @@ def main() -> None:
     curio_buyer_enable.content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.enable_automatic_curio_acquisition is True
-    assert len(prototype_panel.layout) == 33
+    assert len(prototype_panel.layout) == 34
     buyer_consecrate = prototype_panel.widgets["better_inventory_curio_buyer_consecrate"]
     assert buyer_consecrate.content.checked is True
     buyer_consecrate.content.hotspot.pressed_callback()
@@ -2885,19 +2937,19 @@ def main() -> None:
     buyer_types.content.health_hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.automatic_curio_buy_health is False
-    assert len(prototype_panel.layout) == 32
+    assert len(prototype_panel.layout) == 33
     assert prototype_panel.widgets["better_inventory_curio_buyer_min_health"] is None
     assert prototype_panel.widgets["better_inventory_curio_buyer_min_toughness"] is not None
     buyer_types = prototype_panel.widgets["better_inventory_curio_buyer_types"]
     buyer_types.content.health_hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.automatic_curio_buy_health is True
-    assert len(prototype_panel.layout) == 33
+    assert len(prototype_panel.layout) == 34
     buyer_types = prototype_panel.widgets["better_inventory_curio_buyer_types"]
     buyer_types.content.stamina_hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.automatic_curio_buy_stamina is True
-    assert len(prototype_panel.layout) == 34
+    assert len(prototype_panel.layout) == 35
     buyer_min_stamina = prototype_panel.widgets[
         "better_inventory_curio_buyer_min_stamina"
     ]
@@ -2906,7 +2958,7 @@ def main() -> None:
     buyer_types.content.stamina_hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.automatic_curio_buy_stamina is False
-    assert len(prototype_panel.layout) == 33
+    assert len(prototype_panel.layout) == 34
     assert prototype_panel.widgets["better_inventory_curio_buyer_classes_1"] is not None
     assert prototype_panel.widgets["better_inventory_curio_buyer_classes_2"] is not None
     assert prototype_panel.widgets["better_inventory_curio_buyer_classes_label"] is None
@@ -2924,7 +2976,7 @@ def main() -> None:
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.automatic_curio_target_mode == "characters"
     assert globals_.TestCurioSettingChanged == "automatic_curio_target_mode"
-    assert len(prototype_panel.layout) == 32
+    assert len(prototype_panel.layout) == 33
     assert prototype_panel.widgets["better_inventory_curio_buyer_classes_1"] is None
     buyer_characters = prototype_panel.widgets[
         "better_inventory_curio_buyer_characters_1"
@@ -2950,7 +3002,7 @@ def main() -> None:
     buyer_target_mode.content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.automatic_curio_target_mode == "classes"
-    assert len(prototype_panel.layout) == 33
+    assert len(prototype_panel.layout) == 34
     assert prototype_panel.widgets["better_inventory_curio_buyer_classes_1"] is not None
     # Unset (first load) is characters mode, like the data.lua default.
     mod.settings.automatic_curio_target_mode = None
@@ -2970,21 +3022,21 @@ def main() -> None:
     curio_buyer_enable.content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert mod.settings.enable_automatic_curio_acquisition is False
-    assert len(prototype_panel.layout) == 19
+    assert len(prototype_panel.layout) == 20
 
     prototype_panel.widgets[
         "better_inventory_discard_header"
     ].content.hotspot.pressed_callback()
     # Collapse/expand only changes state during the grid's draw callback. The
     # structural rebuild is deferred to the following safe view update.
-    assert len(prototype_panel.layout) == 19
+    assert len(prototype_panel.layout) == 20
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
-    assert len(prototype_panel.layout) == 6
-    assert prototype_panel.grid_height == 309
+    assert len(prototype_panel.layout) == 7
+    assert prototype_panel.grid_height == 355
     prototype_panel.widgets[
         "better_inventory_sort_header"
     ].content.hotspot.pressed_callback()
-    assert len(prototype_panel.layout) == 6
+    assert len(prototype_panel.layout) == 7
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert len(prototype_panel.layout) == 4
     assert prototype_panel.grid_height == 217
@@ -2992,7 +3044,7 @@ def main() -> None:
         "better_inventory_sort_header"
     ].content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
-    assert len(prototype_panel.layout) == 6
+    assert len(prototype_panel.layout) == 7
 
     prototype_view._discard_items_element = lua.execute(
         r"""
@@ -3007,7 +3059,7 @@ def main() -> None:
         """
     )
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
-    assert len(prototype_panel.layout) == 3
+    assert len(prototype_panel.layout) == 4
     assert prototype_panel.widgets["better_inventory_discard_header"] is None
     assert prototype_panel.pivot_x == 1320
     assert prototype_panel.pivot_y == 725
@@ -3023,6 +3075,8 @@ def main() -> None:
     assert prototype_panel.pivot_y == 715
 
     prototype_view._discard_items_element = None
+    # Settle composition so the restore below cannot ride on a pending input change.
+    features.update_inventory_sort_toggle(mod, layout, prototype_view)
 
     # Weapon Filter uses a separate right-side grid and hides only the native
     # weapon-options element. BetterInventory must hide both scalable and legacy
@@ -3326,11 +3380,11 @@ def main() -> None:
     assert prototype_view._selected_sort_option_index == 5
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     assert prototype_panel.layout[1].initial_content.label == "inventory_sorting_inventory_label"
-    assert prototype_panel.layout[4].initial_content.label == "item_sorting_mod_header"
-    assert prototype_panel.layout[5].initial_content.label == "Category"
-    assert prototype_panel.layout[6].initial_content.label == "Category + Mark"
-    assert prototype_panel.layout[7].initial_content.label == "Base Rating high to low"
-    assert prototype_panel.layout[8].initial_content.label == "Base Rating low to high"
+    assert prototype_panel.layout[5].initial_content.label == "item_sorting_mod_header"
+    assert prototype_panel.layout[6].initial_content.label == "Category"
+    assert prototype_panel.layout[7].initial_content.label == "Category + Mark"
+    assert prototype_panel.layout[8].initial_content.label == "Base Rating high to low"
+    assert prototype_panel.layout[9].initial_content.label == "Base Rating low to high"
     prototype_panel.widgets["better_inventory_item_sorting_option_7"].content.hotspot.pressed_callback()
     assert prototype_view._item_grid.triggered_sort_index == 7
 
@@ -3343,10 +3397,10 @@ def main() -> None:
         """
     )
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
-    assert prototype_panel.layout[4].initial_content.label == "item_sorting_mod_header"
-    assert prototype_panel.layout[9].initial_content.label == "armoury_native_sorting_header"
-    assert prototype_panel.layout[10].initial_content.label == "Rating high to low"
-    assert prototype_panel.layout[15].initial_content.label == "Name Z-A"
+    assert prototype_panel.layout[5].initial_content.label == "item_sorting_mod_header"
+    assert prototype_panel.layout[10].initial_content.label == "armoury_native_sorting_header"
+    assert prototype_panel.layout[11].initial_content.label == "Rating high to low"
+    assert prototype_panel.layout[16].initial_content.label == "Name Z-A"
     prototype_panel.widgets[
         "better_inventory_item_sorting_option_1"
     ].content.hotspot.pressed_callback()
@@ -3355,7 +3409,7 @@ def main() -> None:
         "better_inventory_native_sorting_header"
     ].content.hotspot.pressed_callback()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
-    assert len(prototype_panel.layout) == 9
+    assert len(prototype_panel.layout) == 10
     prototype_view._discard_items_element = None
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
 
@@ -3377,18 +3431,18 @@ def main() -> None:
     armoury_view._better_inventory_armoury_native_sort_collapsed.sorting = False
     armoury_view._better_inventory_armoury_native_sort_collapsed.native_sorting = False
     features.update_armoury_native_sort_panel(armoury_view)
-    assert globals_.TestArmouryPanel.entries[4].initial_content.label == "item_sorting_mod_header"
-    assert globals_.TestArmouryPanel.entries[5].initial_content.label == "Category"
-    assert globals_.TestArmouryPanel.entries[6].initial_content.label == "Category + Mark"
-    assert globals_.TestArmouryPanel.entries[7].initial_content.label == "Base Rating high to low"
-    assert globals_.TestArmouryPanel.entries[8].initial_content.label == "Base Rating low to high"
-    assert globals_.TestArmouryPanel.entries[9].initial_content.label == "armoury_native_sorting_header"
-    assert globals_.TestArmouryPanel.entries[10].initial_content.label == "Rating high to low"
-    assert globals_.TestArmouryPanel.entries[16].initial_content.label == "Name A-Z"
+    assert globals_.TestArmouryPanel.entries[5].initial_content.label == "item_sorting_mod_header"
+    assert globals_.TestArmouryPanel.entries[6].initial_content.label == "Category"
+    assert globals_.TestArmouryPanel.entries[7].initial_content.label == "Category + Mark"
+    assert globals_.TestArmouryPanel.entries[8].initial_content.label == "Base Rating high to low"
+    assert globals_.TestArmouryPanel.entries[9].initial_content.label == "Base Rating low to high"
+    assert globals_.TestArmouryPanel.entries[10].initial_content.label == "armoury_native_sorting_header"
+    assert globals_.TestArmouryPanel.entries[11].initial_content.label == "Rating high to low"
+    assert globals_.TestArmouryPanel.entries[17].initial_content.label == "Name A-Z"
     assert 140 <= globals_.TestArmouryPanel.grid_height <= 520
     store_item_sorting_widget = lua.table_from({"content": lua.table_from({})})
     globals_.TestArmouryPanel.blueprints.better_inventory_armoury_native_sort.init(
-        None, store_item_sorting_widget, globals_.TestArmouryPanel.entries[5]
+        None, store_item_sorting_widget, globals_.TestArmouryPanel.entries[6]
     )
     store_item_sorting_widget.content.hotspot.pressed_callback()
     assert armoury_view._item_grid.triggered_sort_index == 9
@@ -3399,9 +3453,9 @@ def main() -> None:
     item_sorting_mod.settings.custom_sort_category_mark = False
     features.preserve_item_sorting_native_options(armoury_view, "Name A-Z")
     features.update_armoury_native_sort_panel(armoury_view)
-    assert globals_.TestArmouryPanel.entries[4].initial_content.label == "item_sorting_mod_header"
-    assert globals_.TestArmouryPanel.entries[6].initial_content.label == "Category + Mark"
-    assert len(globals_.TestArmouryPanel.entries) == 17
+    assert globals_.TestArmouryPanel.entries[5].initial_content.label == "item_sorting_mod_header"
+    assert globals_.TestArmouryPanel.entries[7].initial_content.label == "Category + Mark"
+    assert len(globals_.TestArmouryPanel.entries) == 18
 
     # Per-choice visibility shares the native-button policy without renumbering rows.
     sort_ids = ("level_desc", "level_asc", "rarity_desc", "rarity_asc", "price_asc",
@@ -3427,8 +3481,8 @@ def main() -> None:
     features.sync_sort_option_visibility()
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
     features.update_armoury_native_sort_panel(armoury_view)
-    assert len(globals_.TestArmouryPanel.entries) == 17
-    assert prototype_panel.layout[4].initial_content.label == "item_sorting_mod_header"
+    assert len(globals_.TestArmouryPanel.entries) == 18
+    assert prototype_panel.layout[5].initial_content.label == "item_sorting_mod_header"
 
     item_sorting_mod.enabled = False
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
@@ -3454,8 +3508,8 @@ def main() -> None:
     )
     prototype_view._better_inventory_options_panel_collapsed.native_sorting = False
     features.update_inventory_sort_toggle(mod, layout, prototype_view)
-    assert prototype_panel.layout[4].initial_content.label == "armoury_native_sorting_header"
-    assert prototype_panel.layout[5].initial_content.label == "Rating high to low"
+    assert prototype_panel.layout[5].initial_content.label == "armoury_native_sorting_header"
+    assert prototype_panel.layout[6].initial_content.label == "Rating high to low"
     assert all(
         prototype_panel.layout[index].initial_content.label != "item_sorting_mod_header"
         for index in range(1, len(prototype_panel.layout) + 1)

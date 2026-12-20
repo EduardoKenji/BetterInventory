@@ -380,7 +380,50 @@ local function release_inventory_options_panel(view, panel_reference)
 	return owned
 end
 
+-- A rebuild recreates the panel's widgets and drops the grid selection. Keep the
+-- selected row's id on the persistent panel element and re-select it, so the
+-- controller does not jump back to row 1.
+local function row_id(widgets, index)
+	local entry = widgets[index] and widgets[index].content and widgets[index].content.entry
+
+	return entry and (entry.control_id or entry.option_index)
+end
+
+local function keep_controller_selection(panel)
+	if not panel or not panel._grid or type(panel.selected_grid_index) ~= "function" then
+		return
+	end
+
+	local widgets = panel._grid_widgets or {}
+	local selected = panel:selected_grid_index()
+
+	if selected then
+		panel._better_inventory_selected_row_id = row_id(widgets, selected)
+
+		return
+	end
+
+	local remembered = panel._better_inventory_selected_row_id
+
+	for index = 1, remembered ~= nil and #widgets or 0 do
+		if row_id(widgets, index) == remembered and type(panel.select_grid_index) == "function" then
+			-- A rebuilt grid starts at scroll 0; scroll only if the row is off-screen.
+			local grid = panel._grid
+			local progress = type(grid.get_scrollbar_percentage_by_index) == "function" and grid:get_scrollbar_percentage_by_index(index) or nil
+
+			panel:select_grid_index(index, progress, true)
+
+			return
+		end
+	end
+
+	if type(panel.select_first_index) == "function" then
+		panel:select_first_index()
+	end
+end
+
 PanelRuntime.panel_entry = panel_entry
+PanelRuntime.keep_controller_selection = keep_controller_selection
 PanelRuntime.scroll_offset = scroll_offset
 PanelRuntime.scroll_restore_callback = scroll_restore_callback
 PanelRuntime.panel_lantern_entry = panel_lantern_entry

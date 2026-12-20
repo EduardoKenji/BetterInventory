@@ -216,6 +216,10 @@ local function insert_owned_level(levels, level, target)
 	return true
 end
 
+local function passes_primary_filter(primary_filter, trait_value)
+	return primary_filter == true or primary_filter and trait_value ~= nil and trait_value + 0.0001 >= primary_filter or false
+end
+
 local function owned_curio_policy(mod, gear, profiles, filters)
 	local target = owned_target_count(mod)
 	local policy = {
@@ -262,7 +266,7 @@ local function owned_curio_policy(mod, gear, profiles, filters)
 				local trait_name, trait_value = primary_trait(item)
 				local primary_filter = trait_name and filters[trait_name]
 
-				if primary_filter and (primary_filter == true or trait_value ~= nil and trait_value + 0.0001 >= primary_filter) then
+				if passes_primary_filter(primary_filter, trait_value) then
 					local level = item_level(item)
 
 					if level then
@@ -430,6 +434,23 @@ local function normalized_offer(mod, profile, offer, diagnostics, filters)
 		return
 	elseif level < minimum_level then
 		count_exclusion(diagnostics, "below_minimum_level")
+
+		-- The right roll on too low an item level looks like a missed purchase; report it.
+		if diagnostics and diagnostics.near_misses then
+			local near_trait, near_value, near_config = primary_trait(item)
+
+			if near_trait and passes_primary_filter(filters[near_trait], near_value) then
+				diagnostics.near_misses[#diagnostics.near_misses + 1] = {
+					character_name = character_name(profile),
+					class_name = localized_class_name(profile),
+					item_level = math.floor(level + 0.5),
+					primary_config = near_config,
+					primary_value = near_value,
+					skip_id = "automatic_curio_skip_low_level",
+					skip_limit = minimum_level,
+				}
+			end
+		end
 
 		if logging then
 			log_curio_evaluation(mod, profile, offer_id, level, nil, nil, "excluded: below configured minimum " .. tostring(minimum_level))
@@ -738,6 +759,7 @@ local function scan_candidates(mod, token, minimum_rotation_boundary_ms, process
 
 			return {
 				candidates = candidates,
+				near_misses = diagnostics.near_misses,
 				owned_policy = owned_policy,
 				rotation_boundary_ms = rotation_boundary_ms,
 			}

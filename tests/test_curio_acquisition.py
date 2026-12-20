@@ -422,7 +422,15 @@ def main() -> None:
             -- Models DMF's flushed settings file; settings is the in-memory store.
             user_setting = function(root, name, key)
                 if user_setting_readback_broken then return nil end
-                return settings[key]
+                -- The engine keeps 32-bit integers exactly and other numbers to ~6 digits (user_settings.config).
+                local function engine_copy(value)
+                    if type(value) == "number" and (value % 1 ~= 0 or math.abs(value) > 2147483647) then return tonumber(string.format("%.6g", value)) end
+                    if type(value) ~= "table" then return value end
+                    local copy = {}
+                    for k, v in pairs(value) do copy[k] = engine_copy(v) end
+                    return copy
+                end
+                return engine_copy(settings[key])
             end,
         }
 
@@ -486,7 +494,9 @@ def main() -> None:
 
                 return localization_id
             end,
-            info = function(self, message)
+            info = function(self, message, ...)
+                -- DMF formats its first argument; "21% Health" is not a valid template.
+                message = string.format(message, ...)
                 last_log = message
 				table.insert(captured_logs, message)
             end,
@@ -655,7 +665,7 @@ def main() -> None:
 
                             return TestPromise.resolved({
                                 {
-                                    owner = character_id,
+                                    owner = wallet_owner_override or character_id,
                                     lastTransactionId = 7,
                                     balance = {
 										amount = wallet_balance,
@@ -1370,6 +1380,23 @@ def main() -> None:
     assert lua.eval(
         "function(logs) for i = 1, #logs do if string.find(logs[i], 'does not improve') then return true end end return false end"
     )(globals_.captured_logs)
+    # Nexus (FoxyDaddy): a wanted roll that another rule keeps from being bought is
+    # named with its reason, in the notice and in the log, not "nothing matched".
+    log_contains = lua.eval(
+        "function(logs, text) for i = 1, #logs do if string.find(logs[i], text, 1, true) then return true end end return false end"
+    )
+    assert globals_.captured_notification.line_1 == "automatic_curio_none_title"
+    assert globals_.captured_notification.line_2.startswith("automatic_curio_near_miss_header\n")
+    assert "Research Psyker(Psyker): 21% automatic_curio_health (410)" in globals_.captured_notification.line_2
+    assert globals_.captured_notification.line_2.endswith("automatic_curio_skip_owned (3)")
+    assert log_contains(globals_.captured_logs, "item level 410: automatic_curio_skip_owned (3)")
+    globals_.health_item.level = 409
+    module.begin_morningstar_pass(globals_.test_mod)
+    module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == 1
+    assert globals_.captured_notification.line_2.endswith("automatic_curio_skip_low_level (410)")
+    assert log_contains(globals_.captured_logs, "item level 409: automatic_curio_skip_low_level (410)")
+    globals_.health_item.level = 410
     globals_.profile_gear = lua.table_from({})
 
     # With every primary type disabled, a new Morningstar pass performs no
@@ -1382,6 +1409,7 @@ def main() -> None:
     module.update(globals_.test_mod, 6, False)
     assert globals_.purchase_count == 1
     assert globals_.captured_notification.line_1 == "automatic_curio_none_title"
+    assert globals_.captured_notification.line_2 == "automatic_curio_none_description"
     assert len(globals_.captured_logs) == logs_before_quiet_scan
 
     # Suppressing the no-match message does not affect the scan or purchases.
@@ -1472,7 +1500,8 @@ def main() -> None:
     module._test.cache_profiles(globals_.test_mod, lua.table_from([second_profile]))
     slots = module.character_slots(globals_.test_mod)
     assert slots[1].character_id is None
-    assert globals_.settings.automatic_curio_character_selection is None
+    # An absent operative keeps its exclusion (an account switch looks the same).
+    assert module.character_is_enabled(globals_.test_mod, "target-psyker") is False
 
     recreated_profile = lua.table_from(
         {
@@ -1603,7 +1632,7 @@ def main() -> None:
     assert globals_.purchase_count == purchases_before_rotation_test + 1
 
     rotation_history = globals_.settings["_automatic_curio_rotation_history"]
-    first_next_refresh = rotation_history.accounts["test-account"].next_refresh_at_ms
+    first_next_refresh = int(rotation_history.accounts["test-account"].next_refresh_at_ms)
     assert first_next_refresh == 3600000
     assert module._test.rotation_gate_status(globals_.test_mod) is False
 
@@ -1624,7 +1653,7 @@ def main() -> None:
     globals_.main_menu_active = True
     globals_.settings.automatic_curio_scan_operative_selection = True
     rotation_history = globals_.settings["_automatic_curio_rotation_history"]
-    second_next_refresh = rotation_history.accounts["test-account"].next_refresh_at_ms
+    second_next_refresh = int(rotation_history.accounts["test-account"].next_refresh_at_ms)
     module.enter_operative_selection(globals_.test_mod)
     module.update(globals_.test_mod, 1, False)
     assert globals_.purchase_count == purchases_before_rotation_test + 2
@@ -1641,7 +1670,7 @@ def main() -> None:
     # on the following scheduler tick. It must not loop every frame.
     globals_.settings.automatic_curio_rescan_on_store_refresh = True
     rotation_history = globals_.settings["_automatic_curio_rotation_history"]
-    third_next_refresh = rotation_history.accounts["test-account"].next_refresh_at_ms
+    third_next_refresh = int(rotation_history.accounts["test-account"].next_refresh_at_ms)
     set_storefront_boundary(third_next_refresh + 3600000)
     globals_.server_clock = third_next_refresh + 5000
     purchases_before_idle_refresh = globals_.purchase_count
@@ -1719,9 +1748,9 @@ def main() -> None:
     globals_.test_offer.offerId = "stale-boundary-health"
     globals_.revalidated_offer.offerId = "stale-boundary-health"
     globals_.captured_notification = None
-    stale_boundary = globals_.settings["_automatic_curio_rotation_history"].accounts[
+    stale_boundary = int(globals_.settings["_automatic_curio_rotation_history"].accounts[
         "test-account"
-    ].next_refresh_at_ms
+    ].next_refresh_at_ms)
     globals_.server_clock = stale_boundary + 5000
     lua.execute(
         """
@@ -1751,9 +1780,9 @@ def main() -> None:
     assert globals_.purchase_count == purchases_before_stale_boundary
     assert globals_.captured_notification is None
     assert (
-        globals_.settings["_automatic_curio_rotation_history"].accounts[
+        int(globals_.settings["_automatic_curio_rotation_history"].accounts[
             "test-account"
-        ].next_refresh_at_ms
+        ].next_refresh_at_ms)
         == stale_boundary
     )
 
@@ -1765,9 +1794,9 @@ def main() -> None:
     module.update(globals_.test_mod, 5, False)
     assert globals_.purchase_count == purchases_before_stale_boundary + 1
     assert (
-        globals_.settings["_automatic_curio_rotation_history"].accounts[
+        int(globals_.settings["_automatic_curio_rotation_history"].accounts[
             "test-account"
-        ].next_refresh_at_ms
+        ].next_refresh_at_ms)
         == fresh_boundary
     )
     globals_.storefront_hook = None
@@ -1785,7 +1814,7 @@ def main() -> None:
     globals_.test_offer.offerId = "interrupted-offer-health"
     globals_.revalidated_offer.offerId = "interrupted-offer-health"
     rotation_history = globals_.settings["_automatic_curio_rotation_history"]
-    committed_before_interrupted = rotation_history.accounts["test-account"].next_refresh_at_ms
+    committed_before_interrupted = int(rotation_history.accounts["test-account"].next_refresh_at_ms)
     set_storefront_boundary(committed_before_interrupted + 3600000)
     globals_.server_clock = committed_before_interrupted + 5000
     purchases_before_interrupted = globals_.purchase_count
@@ -1796,12 +1825,12 @@ def main() -> None:
     module.begin_morningstar_pass(globals_.test_mod)
     module.update(globals_.test_mod, 6, False)
     assert globals_.purchase_count == purchases_before_interrupted
-    assert rotation_history.accounts["test-account"].next_refresh_at_ms == committed_before_interrupted
+    assert int(rotation_history.accounts["test-account"].next_refresh_at_ms) == committed_before_interrupted
 
     module.begin_morningstar_pass(globals_.test_mod)
     module.update(globals_.test_mod, 6, False)
     assert globals_.purchase_count == purchases_before_interrupted + 1
-    assert rotation_history.accounts["test-account"].next_refresh_at_ms > committed_before_interrupted
+    assert int(globals_.settings["_automatic_curio_rotation_history"].accounts["test-account"].next_refresh_at_ms) > committed_before_interrupted
     module.cancel()
 
     # Read-only profile requests are owned by the current context. Leaving the
@@ -1878,9 +1907,9 @@ def main() -> None:
     globals_.wallet_balance = 100000
     globals_.health_item.traits[1].id = "health_trait"
     globals_.health_item.traits[1].value = 21
-    last_boundary = globals_.settings["_automatic_curio_rotation_history"].accounts[
+    last_boundary = int(globals_.settings["_automatic_curio_rotation_history"].accounts[
         "test-account"
-    ].next_refresh_at_ms
+    ].next_refresh_at_ms)
     next_boundary = last_boundary + 3600000
     set_storefront_boundary(next_boundary)
     globals_.server_clock = last_boundary + 5000
@@ -1919,11 +1948,28 @@ def main() -> None:
     globals_.user_setting_readback_broken = False
     module.cancel()
 
+    # Nexus (buc117, Quloide): the engine settings store rounds numbers, so a
+    # millisecond boundary never read back equal and every purchase failed
+    # closed with "could not finish". The boundary is persisted as an exact string.
+    lossy_boundary = 1791676800000 + 1234
+    set_storefront_boundary(lossy_boundary)
+    globals_.server_clock = lossy_boundary - 1800000
+    globals_.test_offer.offerId = "lossy-readback-health"
+    globals_.revalidated_offer.offerId = "lossy-readback-health"
+    purchases_before_lossy = globals_.purchase_count
+    module.begin_morningstar_pass(globals_.test_mod)
+    module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_lossy + 1
+    stored_lossy = globals_.settings["_automatic_curio_rotation_history"].accounts["test-account"]
+    assert stored_lossy.next_refresh_at_ms == str(lossy_boundary)
+    assert int(stored_lossy.last_used_at_ms) == lossy_boundary - 1800000
+    module.cancel()
+
     # B17: a persistent store-rotation mismatch gives up after a bounded number
     # of waits instead of refetching every profile and storefront all session.
-    stale_boundary = globals_.settings["_automatic_curio_rotation_history"].accounts[
+    stale_boundary = int(globals_.settings["_automatic_curio_rotation_history"].accounts[
         "test-account"
-    ].next_refresh_at_ms
+    ].next_refresh_at_ms)
     globals_.server_clock = stale_boundary + 5000
     globals_.test_offer.offerId = "stuck-rotation-health"
     globals_.revalidated_offer.offerId = "stuck-rotation-health"
@@ -1961,6 +2007,39 @@ def main() -> None:
     assert globals_.purchase_count == purchases_before_stuck + 1
     module.cancel()
 
+    # Giving up says so, and no longer parks an idle buyer until the next context
+    # entry: the pass after the next hourly refresh buys again.
+    rescan_before_stuck = globals_.settings.automatic_curio_rescan_on_store_refresh
+    globals_.settings.automatic_curio_rescan_on_store_refresh = True
+    stale_boundary += 3600000
+    globals_.server_clock = stale_boundary + 5000
+    globals_.test_offer.offerId = "idle-after-stuck-health"
+    globals_.revalidated_offer.offerId = "idle-after-stuck-health"
+    lua.execute(
+        """
+        stuck_storefront.data.currentRotationEnd = %d
+        stuck_storefront.data.catalog.validTo = %d
+        storefront_hook = function() return stuck_storefront end
+        """
+        % (stale_boundary, stale_boundary)
+    )
+    purchases_before_idle = globals_.purchase_count
+    globals_.captured_notification = None
+    module.begin_morningstar_pass(globals_.test_mod)
+    for _ in range(60):
+        module.update(globals_.test_mod, 10, False)
+    assert globals_.purchase_count == purchases_before_idle
+    assert globals_.captured_notification.line_1 == "automatic_curio_failed_title"
+    next_hour = (int(globals_.server_clock) // 3600000 + 1) * 3600000
+    globals_.storefront_hook = None
+    set_storefront_boundary(next_hour + 3600000)
+    globals_.server_clock = next_hour + 5000
+    module.update(globals_.test_mod, 1, False)
+    module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_idle + 1
+    globals_.settings.automatic_curio_rescan_on_store_refresh = rescan_before_stuck
+    module.cancel()
+
     # B5: leaving and re-entering Operative Selection while a purchase POST is
     # still in flight must not wipe its marker and send the same offer again.
     globals_.settings.automatic_curio_once_per_store_rotation = False
@@ -1990,9 +2069,9 @@ def main() -> None:
     # the consumed rotation must not drop the remaining candidates; the resumed
     # pass buys them (already bought offers stay blocked).
     globals_.settings.automatic_curio_once_per_store_rotation = True
-    boundary_before_defer = globals_.settings["_automatic_curio_rotation_history"].accounts[
+    boundary_before_defer = int(globals_.settings["_automatic_curio_rotation_history"].accounts[
         "test-account"
-    ].next_refresh_at_ms
+    ].next_refresh_at_ms)
     defer_boundary = boundary_before_defer + 3600000
     set_storefront_boundary(defer_boundary)
     globals_.server_clock = boundary_before_defer + 5000
@@ -2040,8 +2119,37 @@ def main() -> None:
     assert globals_.purchase_count == purchases_before_defer + 2
     module.update(globals_.test_mod, 6, False)
     assert globals_.purchase_count == purchases_before_defer + 2
-    globals_.storefront_hook = None
+
+    # A deferral of the next pass, before it scans, must not inherit the finished
+    # pass's dispatched flag and skip the consumed-rotation gate.
     globals_.wallet_hook = None
+    lua.execute(
+        'two_offer_storefront.data.personal[1].offerId = "deferred-offer-c" '
+        'two_offer_storefront.data.personal[2].offerId = "deferred-offer-d"'
+    )
+    module.begin_morningstar_pass(globals_.test_mod)
+    assert module.defer_for_account_operation(globals_.test_mod) is True
+    for _ in range(3):
+        module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_defer + 2
+    globals_.storefront_hook = None
+    module.cancel()
+
+    # A target wallet owned by another character stops the purchase before any POST.
+    globals_.settings.automatic_curio_once_per_store_rotation = False
+    globals_.wallet_owner_override = "other-character"
+    lua.execute(
+        "storefront_hook = function() return two_offer_storefront end "
+        'two_offer_storefront.data.personal[1].offerId = "wrong-owner-a" '
+        'two_offer_storefront.data.personal[2].offerId = "wrong-owner-b"'
+    )
+    purchases_before_owner = globals_.purchase_count
+    module.begin_morningstar_pass(globals_.test_mod)
+    for _ in range(3):
+        module.update(globals_.test_mod, 6, False)
+    assert globals_.purchase_count == purchases_before_owner
+    globals_.wallet_owner_override = None
+    globals_.storefront_hook = None
     module.cancel()
 
     # Darktide's Promise.cancel drops every callback without settling. Leaving
@@ -2207,6 +2315,62 @@ def main() -> None:
     assert module.set_character_enabled(globals_.test_mod, "target-psyker", False) is True
     assert module.set_character_enabled(globals_.test_mod, "target-psyker", True) is True
     assert globals_.setting_get_counts["_automatic_curio_character_slots"] - slot_reads_before == 2
+
+    # Nexus (FoxyDaddy): the skip reasons invite a settings change, but a consumed
+    # rotation ignores it until the next refresh, so the notice must say that.
+    settings = globals_.settings
+    settings.automatic_curio_once_per_store_rotation = True
+    globals_.storefront_hook = None
+    globals_.game_mode_name_value = "hub"
+    globals_.health_item.level = 409
+    hint_boundary = (int(globals_.server_clock) // 3600000 + 2) * 3600000
+    for once_per_rotation, expected_hint in ((True, "automatic_curio_near_miss_hint"), (False, None)):
+        settings.automatic_curio_once_per_store_rotation = once_per_rotation
+        set_storefront_boundary(hint_boundary + 3600000)
+        globals_.server_clock = hint_boundary + 5000
+        globals_.captured_notification = None
+        module.begin_morningstar_pass(globals_.test_mod)
+        module.update(globals_.test_mod, 6, False)
+        assert globals_.captured_notification.line_2.endswith("automatic_curio_skip_low_level (410)")
+        assert globals_.captured_notification.line_3 == expected_hint
+        assert "Not bought: " in globals_.last_log and "% automatic_curio_health" in globals_.last_log
+        module.cancel()
+        hint_boundary += 3600000
+
+    # A scan that keeps failing after an hourly refresh gives up until the next
+    # one; an expired boundary left in place re-armed it every few seconds.
+    set_storefront_boundary(hint_boundary)
+    globals_.server_clock = hint_boundary - 3600000 + 5000
+    settings.automatic_curio_rescan_on_store_refresh = True
+    module.begin_morningstar_pass(globals_.test_mod)
+    module.update(globals_.test_mod, 6, False)
+    globals_.server_clock = hint_boundary + 5000
+    globals_.next_boundary = hint_boundary + 3600000
+    lua.execute("storefront_hook = function() return {data = {currentRotationEnd = next_boundary}} end")
+    globals_.notification_count = 0
+    lua.execute(
+        """
+        local event_trigger = Managers.event.trigger
+        Managers.event.trigger = function(...)
+            notification_count = notification_count + 1
+            return event_trigger(...)
+        end
+        """
+    )
+    store_fetches_before_failure = globals_.fetched_store_count
+    for _ in range(600):
+        globals_.server_clock += 1000
+        module.update(globals_.test_mod, 1, False)
+    assert globals_.fetched_store_count - store_fetches_before_failure == 3, globals_.fetched_store_count - store_fetches_before_failure
+    assert globals_.notification_count == 1, globals_.notification_count
+    # The next hour scans again.
+    globals_.server_clock = hint_boundary + 3600000 + 5000
+    for _ in range(10):
+        globals_.server_clock += 1000
+        module.update(globals_.test_mod, 1, False)
+    assert globals_.fetched_store_count - store_fetches_before_failure > 3
+    module.cancel()
+    globals_.storefront_hook = None
 
     print("BetterInventory automatic Curio acquisition tests passed.")
 

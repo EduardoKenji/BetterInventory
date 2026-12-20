@@ -4,6 +4,7 @@ local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 -- Static widget definitions and panel geometry. Runtime view ownership stays in
 -- BetterInventory_features so this module can be loaded and rebuilt safely.
 local INVENTORY_SORT_TOGGLE_ID = "better_inventory_sort_priority"
+local INVENTORY_FAVORITE_SORT_TOGGLE_ID = "better_inventory_favorite_sort_priority"
 local INVENTORY_PERFECT_SORT_TOGGLE_ID = "better_inventory_perfect_sort_priority"
 local INVENTORY_SORT_LABEL_ID = "better_inventory_sort_label"
 local INVENTORY_DISCARD_LABEL_ID = "better_inventory_discard_label"
@@ -1555,6 +1556,7 @@ local ARMOURY_NATIVE_SORT_BLUEPRINTS = {
 }
 local PanelDefinitions = {
 	INVENTORY_SORT_TOGGLE_ID = INVENTORY_SORT_TOGGLE_ID,
+	INVENTORY_FAVORITE_SORT_TOGGLE_ID = INVENTORY_FAVORITE_SORT_TOGGLE_ID,
 	INVENTORY_PERFECT_SORT_TOGGLE_ID = INVENTORY_PERFECT_SORT_TOGGLE_ID,
 	INVENTORY_SORT_LABEL_ID = INVENTORY_SORT_LABEL_ID,
 	INVENTORY_DISCARD_LABEL_ID = INVENTORY_DISCARD_LABEL_ID,

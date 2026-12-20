@@ -60,8 +60,8 @@ function Consecration.configure(options)
 end
 
 function Consecration.cancel()
+	-- poll_interval stays: update() cancels on every blocked frame, which must not undo a failure back-off.
 	elapsed = 0
-	poll_interval = 2
 	if request then
 		request.cancelled = true
 		-- A native POST cannot be cancelled or have its lock timed out.

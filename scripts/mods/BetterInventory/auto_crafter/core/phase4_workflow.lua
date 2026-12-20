@@ -205,6 +205,7 @@ function Phase4Workflow.install(self, services)
 		phase4.resource_costs = resource_costs
 		if self._search then
 			self._search.running = false
+			self._search.completed = true
 			self._search.result = item
 			self._search.elapsed_seconds = elapsed
 		end

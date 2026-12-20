@@ -102,10 +102,16 @@ local localization = {
 		en = "Shows BetterInventory's Sorting and item-management widget in melee, ranged and Curio inventories. Turning it off hides both the scalable panel and the compact fallback without changing their saved settings.",
 	},
 	prioritize_equipped_favorites = {
-		en = "Equipped and favorited items at the top",
+		en = "Equipped items at the top",
 	},
 	prioritize_equipped_favorites_tooltip = {
-		en = "In melee, ranged and Curio inventories, keeps equipped items first and favorited items second while the selected native sort still orders each group. The synchronized toggle appears below Curio details or below the weapon action buttons, and its value persists between game sessions.",
+		en = "In melee, ranged and Curio inventories, keeps equipped items first while the selected native sort still orders the rest. Favorited items have their own option below. The synchronized toggle appears below Curio details or below the weapon action buttons, and its value persists between game sessions.",
+	},
+	prioritize_favorites = {
+		en = "Favorited items at the top",
+	},
+	prioritize_favorites_tooltip = {
+		en = "In melee, ranged and Curio inventories, keeps favorited items above ordinary ones and below equipped items (when those are kept at the top too). Independent of the equipped option above.",
 	},
 	prioritize_perfect_roll_weapons = {
 		en = "Perfect-roll weapons at the top",
@@ -153,7 +159,10 @@ local localization = {
 		en = "Inventory-options panel geometry. Reopen the inventory after changing this value.",
 	},
 	prioritize_equipped_favorites_inventory_label = {
-		en = "Equipped and favorited items at the top",
+		en = "Equipped items at the top",
+	},
+	prioritize_favorites_inventory_label = {
+		en = "Favorited items at the top",
 	},
 	inventory_sorting_inventory_label = {
 		en = "Sorting",
@@ -756,6 +765,12 @@ local localization = {
 	automatic_card_height_tooltip = {
 		en = "Expands cards when the selected text rows and font sizes need more vertical space. Single-column cards also reserve enough height for enabled Better Inventory perk and blessing rows.",
 	},
+	option_requires_inventory_search = {
+		en = "Enable Equipment Text Search to use this option.",
+	},
+	option_requires_inventory_options_widget = {
+		en = "Show the inventory options widget to use this option.",
+	},
 	option_requires_grid_layout = {
 		en = "Enable grid layout to use this option.",
 	},
@@ -1192,13 +1207,16 @@ local localization = {
 		en = "Favorite marker position",
 	},
 	favorite_marker_position_tooltip = {
-		en = "Places the favorite marker either in the upper-right area above item power or in the lower-left corner. Equipped items move the upper-right marker down to avoid the equipped badge.",
+		en = "Places the favorite marker in the upper-right area above item power, in the lower-left corner, or in the lower-right corner. Equipped items move the upper-right marker down to avoid the equipped badge. Lower right sits just above the item power number, or in its place when the number is hidden.",
 	},
 	favorite_marker_position_above_rating = {
 		en = "Upper right, above power",
 	},
 	favorite_marker_position_bottom_left = {
 		en = "Bottom left",
+	},
+	favorite_marker_position_bottom_right = {
+		en = "Bottom right",
 	},
 	item_name_font_size = {
 		en = "Item name font size",
@@ -1219,7 +1237,13 @@ local localization = {
 		en = "Show item power icon",
 	},
 	show_item_level_icon_tooltip = {
-		en = "Shows Darktide's power glyph to the left of the item power number. Disabled by default; the numeric power value is always retained.",
+		en = "Shows Darktide's power glyph to the left of the item power number. Disabled by default.",
+	},
+	show_weapon_item_level = {
+		en = "Show weapon power number",
+	},
+	show_weapon_item_level_tooltip = {
+		en = "Shows the weapon's power number in the lower-right corner of weapon cards. Curios have their own option under Curio content.",
 	},
 	curio_content_group = {
 		en = "Curio content",

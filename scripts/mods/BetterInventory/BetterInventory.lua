@@ -1,5 +1,27 @@
 local mod = get_mod("BetterInventory")
 
+local function no_op_fallback(defaults)
+	return setmetatable({}, {
+		__index = function(fallback, key)
+			local default_value = defaults and defaults[key]
+			local value = default_value
+
+			-- Table defaults are sub-domains (Domains.markers.update), so they stay indexable.
+			if type(default_value) == "table" then
+				value = no_op_fallback(default_value)
+			elseif type(default_value) ~= "function" then
+				value = function()
+					return default_value
+				end
+			end
+
+			rawset(fallback, key, value)
+
+			return value
+		end,
+	})
+end
+
 local function no_op_module(module, module_name, defaults)
 	if type(module) == "table" then
 		return module
@@ -7,24 +29,7 @@ local function no_op_module(module, module_name, defaults)
 
 	mod:error("Failed to load %s; its features are disabled until the next successful reload.", module_name)
 
-	return setmetatable({}, {
-		__index = function(fallback, key)
-			local default_value = defaults and defaults[key]
-			local default_function
-
-			if type(default_value) == "function" then
-				default_function = default_value
-			else
-				default_function = function()
-					return default_value
-				end
-			end
-
-			rawset(fallback, key, default_function)
-
-			return default_function
-		end,
-	})
+	return no_op_fallback(defaults)
 end
 
 local CraftingMechanicusModifyView = require("scripts/ui/views/crafting_mechanicus_modify_view/crafting_mechanicus_modify_view")
@@ -78,6 +83,7 @@ local CharacterOverview = no_op_module(mod:io_dofile("BetterInventory/scripts/mo
 	end,
 })
 local FeatureDomains = no_op_module(mod:io_dofile("BetterInventory/scripts/mods/BetterInventory/BetterInventory_feature_domains"), "BetterInventory_feature_domains.lua", {
+	global_store = {},
 	markers = {
 		invalidate_grid = function()
 			return false
@@ -623,6 +629,8 @@ AccountMutationGuard.configure({
 	mod = mod,
 	auto_crafter = AutoCrafter,
 	additional_busy = CurioAcquisition.consecration_busy,
+	-- Hold manual discard ownership until the native deletion promise settles.
+	observers = { ["gear.delete_gear_batch"] = Features.observe_manual_discard_settlement },
 	-- Promise callbacks release these; a backend logout cancels them all.
 	logout_resets = {
 		curio = CurioAcquisition.on_backend_logout,
@@ -636,6 +644,7 @@ end
 
 AutoCrafter.configure({
 	mod = mod,
+	is_typing = SearchUI.is_typing,
 	mutation_guard = AccountMutationGuard,
 	account_operation = {
 		acquire = function(owner, view)
@@ -767,6 +776,7 @@ SearchHooks.install({
 	CreditsVendorView = CreditsVendorView,
 	VendorViewBase = VendorViewBase,
 	ViewElementGrid = ViewElementGrid,
+	dmf_mod = get_mod("DMF"),
 	release_item_grid_view_runtime = Runtime.release_item_grid_view_runtime,
 })
 

@@ -719,9 +719,31 @@ function OptionDependencies.create(context)
 		},
 		{
 			ids = {
-				"inventory_options_controller_focus_keybind",
-				"curio_information_width_percent",
-				"curio_preview_height_percent",
+				"enable_inventory_search_brunt",
+				"enable_inventory_search_melk",
+				"inventory_search_non_match_behavior",
+				"inventory_search_remember_query",
+				"inventory_search_focus_keybind",
+				"inventory_search_inventory_top_padding",
+				"inventory_search_inventory_bottom_padding",
+				"inventory_search_armoury_top_padding",
+				"inventory_search_armoury_bottom_padding",
+				"inventory_search_hadron_top_padding",
+				"inventory_search_hadron_bottom_padding",
+				"inventory_search_melk_limited_top_padding",
+				"inventory_search_melk_limited_bottom_padding",
+				"inventory_search_melk_multi_top_padding",
+				"inventory_search_melk_multi_bottom_padding",
+			},
+			rule = function(s) return mod:get("enable_inventory_search") ~= false, mod:localize("option_requires_inventory_search") end,
+		},
+		{
+			-- The focus keybind also drives the Armoury sort panel, which ignores the widget toggle.
+			ids = { "inventory_options_controller_focus_keybind", "curio_information_width_percent", "curio_preview_height_percent" },
+			rule = function(s) return true end,
+		},
+		{
+			ids = {
 				"inventory_options_panel_width",
 				"inventory_options_panel_max_height",
 				"inventory_options_panel_row_spacing",
@@ -730,7 +752,7 @@ function OptionDependencies.create(context)
 				"inventory_options_panel_padding_left",
 				"inventory_options_panel_padding_right",
 			},
-			rule = function(s) return true end,
+			rule = function(s) return mod:get("show_inventory_options_widget") ~= false, mod:localize("option_requires_inventory_options_widget") end,
 		},
 		{
 			ids = { "enable_lantern_inventory_section" },

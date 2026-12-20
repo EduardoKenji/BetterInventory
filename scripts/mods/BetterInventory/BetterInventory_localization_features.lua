@@ -275,7 +275,7 @@ local localization = {
 		en = "Scan at most once per store rotation",
 	},
 	automatic_curio_once_per_store_rotation_tooltip = {
-		en = "When enabled, Morningstar and Operative Selection share one account-scoped Armoury rotation gate. A scan at 17:06 permits the next scan after the store reset at 18:00; this is not a rolling 60-minute timer. Enabled by default.",
+		en = "When enabled, Morningstar and Operative Selection share one account-scoped Armoury rotation gate. A scan at 17:06 permits the next scan after the store reset at 18:00; this is not a rolling 60-minute timer. Curio Buyer settings changed after a scan therefore apply from the next reset. To apply them sooner, turn this off and re-enter the Morningstar or Operative Selection. Enabled by default.",
 	},
 	automatic_curio_rescan_on_store_refresh = {
 		en = "Rescan when store refreshes while idle",
@@ -440,6 +440,18 @@ local localization = {
 	},
 	automatic_curio_none_description = {
 		en = "The Morningstar Armoury scan found no Curios matching the current automatic-buyer filters.",
+	},
+	automatic_curio_near_miss_header = {
+		en = "These matched your primary-stat filters but were skipped:",
+	},
+	automatic_curio_near_miss_hint = {
+		en = "Changed Curio Buyer settings apply after the next hourly Armoury refresh.",
+	},
+	automatic_curio_skip_low_level = {
+		en = "item level is below your minimum",
+	},
+	automatic_curio_skip_owned = {
+		en = "owned Curio target already met with equal or better ones",
 	},
 	automatic_curio_failed_title = {
 		en = "Automatic Curio Buyer could not finish",

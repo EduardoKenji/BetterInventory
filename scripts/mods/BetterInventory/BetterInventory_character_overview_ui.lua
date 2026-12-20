@@ -249,12 +249,22 @@ local function melk_grid_configuration(mod, view, layout, Layout, armoury_config
 	return configuration
 end
 
+local EXPANDED_DIVIDER_TOP = "content/ui/materials/frames/item_list_top_hollow"
+local EXPANDED_DIVIDER_BOTTOM = "content/ui/materials/frames/details_lower_armoury"
+
 local function update_expanded_vendor_dividers(view)
+	-- Armoury art: Melk's own package may not load it outside the hub, and drawing
+	-- an unloaded material crashes the game. Melk then keeps its native dividers.
+	if melk_grid_route(view) and Application and type(Application.can_get_resource) == "function"
+		and not (Application.can_get_resource("material", EXPANDED_DIVIDER_TOP) and Application.can_get_resource("material", EXPANDED_DIVIDER_BOTTOM)) then
+		return
+	end
+
 	local expansion = view._better_inventory_armoury_grid_expansion or 0
 	local item_grid = view._item_grid
 
 	if expansion > 0 and item_grid and type(item_grid.update_dividers) == "function" then
-		item_grid:update_dividers("content/ui/materials/frames/item_list_top_hollow", { 652 + expansion, 118 }, { 0, -18, 20 }, "content/ui/materials/frames/details_lower_armoury", { 674 + expansion, 80 }, { 0, 0, 20 })
+		item_grid:update_dividers(EXPANDED_DIVIDER_TOP, { 652 + expansion, 118 }, { 0, -18, 20 }, EXPANDED_DIVIDER_BOTTOM, { 674 + expansion, 80 }, { 0, 0, 20 })
 	end
 end
 

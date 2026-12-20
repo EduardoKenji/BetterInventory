@@ -9,6 +9,9 @@ local UI_GENERATION = {}
 local tracked_views = setmetatable({}, {
 	__mode = "k",
 })
+local typing_views = setmetatable({}, {
+	__mode = "k",
+})
 local INPUT_NAME = "better_inventory_search_input"
 local MAX_QUERY_LENGTH = 128
 local INPUT_HEIGHT = 34
@@ -560,6 +563,49 @@ local function own_input_legend(view, disabled)
 	return true
 end
 
+local function block_hotkey(owned, target, field)
+	local value = target and rawget(target, field)
+
+	if value then
+		owned[#owned + 1] = { target, field, value }
+		target[field] = false
+	end
+end
+
+-- Letters are also native hotkeys outside the input legend: O cycles the grid's
+-- sort option, Z/C switch tabs. Switch those off while the field is written to.
+local function own_typed_hotkeys(view, writing)
+	local owned = view._better_inventory_search_hotkeys_owned
+
+	typing_views[view] = writing or nil
+
+	if writing then
+		local parent = view._parent or view._context and view._context.parent
+
+		owned = owned or {}
+		view._better_inventory_search_hotkeys_owned = owned
+		block_hotkey(owned, view._item_grid, "_sort_button_input")
+		block_hotkey(owned, view._tab_menu_element, "_is_handling_navigation_input")
+		block_hotkey(owned, parent and parent._elements and parent._elements.tab_bar, "_is_handling_navigation_input")
+	elseif owned then
+		for index = 1, #owned do
+			local target, field, value = owned[index][1], owned[index][2], owned[index][3]
+
+			-- Restore only our own `false`; the element may have been set up again,
+			-- and rawget keeps a destroyed one from raising.
+			if rawget(target, field) == false then
+				target[field] = value
+			end
+		end
+
+		view._better_inventory_search_hotkeys_owned = nil
+	end
+end
+
+SearchUI.is_typing = function()
+	return next(typing_views) ~= nil
+end
+
 local function restore_first_grid_item(view)
 	local item_grid = view and view._item_grid
 
@@ -603,6 +649,7 @@ SearchUI.defocus = function(view)
 	end
 
 	content.is_writing = false
+	typing_views[view] = nil
 	content.selected_text = nil
 	view._better_inventory_search_controller_focused = nil
 	own_grid_input(view, false)
@@ -638,6 +685,7 @@ SearchUI.focus = function(view)
 	-- ownership until Down/Back returns selection to the first result.
 	own_grid_input(view, controller_navigation_active(view))
 	own_input_legend(view, true)
+	own_typed_hotkeys(view, true)
 
 	if content.hotspot then
 		content.hotspot.is_selected = true
@@ -702,6 +750,7 @@ SearchUI.update = function(mod, Features, view, time)
 
 		SearchUI.defocus(view)
 		own_input_legend(view, false)
+		own_typed_hotkeys(view, false)
 		return false
 	end
 
@@ -721,6 +770,7 @@ SearchUI.update = function(mod, Features, view, time)
 	elseif view._better_inventory_search_legend_input_owned then
 		own_input_legend(view, false)
 	end
+	own_typed_hotkeys(view, content.is_writing == true)
 
 	if view._better_inventory_search_placeholder_id ~= placeholder_id then
 		content.placeholder_text = mod:localize(placeholder_id)
@@ -846,6 +896,7 @@ SearchUI.release = function(view)
 	own_input_legend(view, false)
 
 	if view then
+		own_typed_hotkeys(view, false)
 		view._better_inventory_search_last_text = nil
 		view._better_inventory_search_placeholder_id = nil
 		view._better_inventory_search_widget_initialized = nil

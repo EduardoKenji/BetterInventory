@@ -22,6 +22,9 @@ def main() -> None:
                 rejected = function(error_value)
                     return {rejected = true, error_value = error_value}
                 end,
+                resolved = function(value)
+                    return {resolved = true, value = value}
+                end,
             }
         end
 
@@ -108,8 +111,13 @@ def main() -> None:
         assert(blocked.rejected == true and calls == 2)
 
         state.snapshot = {operation_quarantined = true, auxiliary_inflight_count = 0}
-        blocked = Guard.intercept("mastery.purchase_traits", original, {prefix = "bad:"}, "five")
-        assert(blocked.rejected == true and calls == 2)
+        -- Native MasteryView has no error handler here: blocked trait purchases come
+        -- back as its list of failed operations, and a blocked claim as nil.
+        local trait_operations = {{index = 1, rarity = 2, trait_name = "trait"}}
+        blocked = Guard.intercept("mastery.purchase_traits", original, {prefix = "bad:"}, "pattern", trait_operations)
+        assert(blocked.resolved == true and blocked.value == trait_operations and calls == 2)
+        blocked = Guard.intercept("mastery.claim_levels_by_new_exp", original, {prefix = "bad:"}, {}, 10)
+        assert(blocked.resolved == true and blocked.value == nil and calls == 2)
 
 		state.snapshot = {operation_inflight = true, auxiliary_inflight_count = 0}
 		blocked = Guard.intercept("mastery.switch_mark", original, {prefix = "bad:"}, "mark-id")
@@ -205,6 +213,18 @@ def main() -> None:
         end
         assert(Guard.install_hooks(mod) == true)
         assert(#hooks == 13)
+
+        -- DMF keeps one handler per mod and method, so whoever needs the deletion
+        -- promise observes it here; a second hook silently removed this guard.
+        local observed
+        Guard.configure({observers = {["gear.delete_gear_batch"] = function(result) observed = result end}})
+        local delete_hook
+        for _, hook in ipairs(hooks) do if hook[2] == "delete_gear_batch" then delete_hook = hook[3] end end
+        state.busy, state.snapshot = false, {}
+        assert(delete_hook(function() return "deleted" end, {}, {"gear"}) == "deleted" and observed == "deleted")
+        state.busy, state.snapshot = true, {operation_inflight = true}
+        local refused = delete_hook(function() error("deleted during an in-flight request") end, {}, {"gear"})
+        assert(type(refused) == "table" and observed == refused)
 
         print("Account mutation guard exclusion and hook coverage tests passed.")
         '''

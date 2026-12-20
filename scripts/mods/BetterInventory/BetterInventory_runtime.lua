@@ -381,6 +381,15 @@ function mod.on_enabled()
 		mod:set("_equipped_highlight_mode_v1_migrated", true)
 	end
 
+	-- v4.0.0 split "equipped and favorited on top"; whoever had it off keeps both off.
+	if mod:get("_prioritize_favorites_v1_migrated") ~= true then
+		if mod:get("prioritize_equipped_favorites") == false then
+			mod:set("prioritize_favorites", false, false)
+		end
+
+		mod:set("_prioritize_favorites_v1_migrated", true, false)
+	end
+
 	if SettingsRegistry and type(SettingsRegistry.migrate_curio_palette) == "function" then SettingsRegistry.migrate_curio_palette(mod) end
 
 	for i = 1, #COLOR_TARGETS do
@@ -479,7 +488,7 @@ function mod.on_setting_changed(setting_id)
 		refresh_option_dependencies()
 	end
 
-	if setting_id == "prioritize_equipped_favorites" or setting_id == "prioritize_perfect_roll_weapons" then
+	if setting_id == "prioritize_equipped_favorites" or setting_id == "prioritize_favorites" or setting_id == "prioritize_perfect_roll_weapons" then
 		Features.sync_inventory_sort_setting(mod, Layout)
 	end
 	Features.sync_sort_option_visibility(setting_id)
@@ -806,7 +815,7 @@ if ensure_class_method(InventoryWeaponsView, "cb_on_favorite_pressed") then
 			Features.search_invalidate_all(view)
 		end
 
-		if mod:get("prioritize_equipped_favorites") ~= false then
+		if mod:get("prioritize_favorites") ~= false then
 			Features.request_inventory_resort(view)
 		end
 	end)
@@ -841,14 +850,6 @@ if ensure_class_method(InventoryBackgroundView, "destroy") then
 		end
 	end)
 end
-
--- Hold manual discard ownership until the native deletion promise settles.
-mod:hook("GearService", "delete_gear_batch", function(func, gear_service, gear_ids, ...)
-		local result = func(gear_service, gear_ids, ...)
-		Features.observe_manual_discard_settlement(result)
-
-		return result
-	end)
 
 if ensure_class_method(InventoryWeaponsView, "_equip_item") then
 	mod:hook_safe(InventoryWeaponsView, "_equip_item", function(view)
@@ -1024,7 +1025,14 @@ local function present_grid_with_configuration(func, view, layout, on_present_ca
 	active_grid_view = view
 	active_grid_configuration = configuration
 
-	local results = pack_values(pcall(func, view, layout, on_present_callback))
+	-- The rethrow below drops the original stack, so crash logs blamed this file.
+	local results = pack_values(xpcall(function()
+		return func(view, layout, on_present_callback)
+	end, function(present_error)
+		pcall(mod.info, mod, "Grid presentation failed: %s", debug.traceback(tostring(present_error), 2))
+
+		return present_error
+	end))
 	local success = results[1]
 	local result_count = results.n
 
@@ -1156,10 +1164,41 @@ local function normalize_global_store_widgets(item_grid)
 	return FeatureDomains.global_store.normalize_widgets(item_grid, portrait_size)
 end
 
+-- GlobalStore's cb_unset_player_icon releases a card's portrait material through the
+-- vendor view's renderer, but the grid's renderer owns it; the leaked material keeps the
+-- portrait atlas alive and Darktide 1.14 crashes when the atlas is destroyed 1 s later.
+-- GlobalStore resolves the callback by name at call time, so wrapping it covers every unload.
+local global_store_card_grids = setmetatable({}, { __mode = "k" })
+local global_store_unset_hooked = false
+
+local function hook_global_store_portrait_unset()
+	global_store_unset_hooked = true
+
+	local global_store = get_mod("GlobalStore")
+
+	if type(global_store) == "table" and type(global_store.cb_unset_player_icon) == "function" then
+		mod:hook(global_store, "cb_unset_player_icon", function(func, global_store_mod, widget, ...)
+			FeatureDomains.global_store.release_widget_material(global_store_card_grids[widget], widget, destroy_ui_widget)
+
+			return func(global_store_mod, widget, ...)
+		end)
+	end
+end
+
 if ensure_class_method(ViewElementGrid, "_create_entry_widget_from_config") then
 	mod:hook(ViewElementGrid, "_create_entry_widget_from_config", function(func, item_grid, config, suffix, callback_name, secondary_callback_name, double_click_callback_name)
 		local widget, alignment_widget = func(item_grid, config, suffix, callback_name, secondary_callback_name, double_click_callback_name)
 		local view = resolve_grid_scope(item_grid, active_grid_view, active_grid_configuration)
+		local parent = item_grid and item_grid._parent
+
+		-- Independent of BI's GlobalStore settings: the leak crashes with integration off too.
+		if widget and parent and (is_global_store_view(parent) or CharacterOverviewUI.is_global_store_melk_view(parent)) then
+			global_store_card_grids[widget] = item_grid
+
+			if not global_store_unset_hooked then
+				hook_global_store_portrait_unset()
+			end
+		end
 
 		if view then
 			attach_runtime_marker_styles(widget, item_grid)

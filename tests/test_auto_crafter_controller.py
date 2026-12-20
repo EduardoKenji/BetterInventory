@@ -496,6 +496,30 @@ def main() -> None:
 			assert(controller:snapshot().last_error == nil)
 		end
 
+		-- Level 20 already reached but not fully claimed: the deferred cleanup runs
+		-- before the claim, so the claim must finish Phase 3 instead of asking for a
+		-- second cleanup, which refuses and left the run to fail as stalled.
+		do
+			local target = summarized_item("gear-unclaimed-twenty", 2, 60)
+			target.dump_stat = 60
+			local unclaimed = {mastery_id = "pattern-1", current_xp = 500, mastery_level = 20, claimed_level = 18, mastery_max_level = 20}
+			local backend = {claim_calls = 0}
+			function backend:probe_snapshot() return resolved(snapshot_with(target)) end
+			function backend:claim_mastery_levels(_, _)
+				self.claim_calls = self.claim_calls + 1
+				return resolved({mastery_id = "pattern-1", current_xp = 500, mastery_level = 20, claimed_level = 19, mastery_max_level = 20})
+			end
+
+			local controller = Controller.new({backend = backend, planner = Planner, context = context(), settings = base_settings({auto_crafter_level_mastery_20 = true, auto_crafter_defer_bad_weapon_processing = true}), reporter = reports(), get_selected_offer = function() return CurrentOffer end})
+			controller._snapshot = snapshot_with(target)
+			controller._search = {dump_stat = "damage_stat", running = true, target_dump = 60}
+			controller._phase3 = {current = unclaimed, current_data = unclaimed, defer_bad_processing = true, deferred_candidates = {}, deferred_index = 1, fodder_count = 0, running = true, target_candidate = target}
+			controller:_phase3_discard_deferred(0, unclaimed)
+			assert(backend.claim_calls == 1, backend.claim_calls)
+			assert(controller:snapshot().phase == "phase4_complete", tostring(controller:snapshot().phase) .. " " .. tostring(controller:snapshot().last_error))
+			assert(controller:snapshot().last_error == nil)
+		end
+
 		-- Swallowed/stale claim result retries from authoritative mastery data. Two
 		-- bounded retries then become a visible operation failure, never silent stop.
 		do
@@ -2215,7 +2239,10 @@ def main() -> None:
 				local before_expertise = backend.expertise_calls
 				local before_perks = backend.perk_calls
 				local before_traits = backend.trait_calls
+				-- A catalog refresh after a finished run must not make that favorited result resumable.
+				if run > 1 then controller._phase = "trait_discovery" end
 				assert(controller:start_purchase_search() == true, "run " .. tostring(run) .. " did not start")
+				assert(controller._resume_gear_id == nil, "run " .. tostring(run) .. " resumed a finished result")
 				TestTime = TestTime + 1
 				local result = controller:snapshot()
 				local item = state.inventory[run]

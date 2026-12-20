@@ -519,7 +519,8 @@ function Phase3Workflow.install(self, services)
 				active.current_data = nil
 				active.projected_xp_pending = false
 
-				if active.defer_bad_processing and (active.target_candidate or process_without_target(active)) then
+				-- Cleanup may already have run before this claim; it refuses a second pass.
+				if active.defer_bad_processing and not active.cleanup_started and (active.target_candidate or process_without_target(active)) then
 					self:_phase3_discard_deferred(generation, current)
 				else
 					self:_phase3_finish(current)

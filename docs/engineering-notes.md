@@ -4,8 +4,8 @@ Durable facts about Darktide, DMF and this codebase that were verified against
 source. Read this before re-researching any of them. Each entry names where it
 was confirmed, so it can be re-checked after a game or DMF update.
 
-Last verified: v3.9.0, Darktide 1.14.0 (`Darktide-Source-Code` `293af811c`),
-2026-12-08. DMF facts last checked 2026-11-05.
+Last verified: v4.0.0, Darktide 1.14.3 (`Darktide-Source-Code` `185d23f04`),
+2026-12-16 (1.14.0 to 1.14.3 changed nothing BI hooks or calls). DMF facts last checked 2026-11-05.
 
 ## Engine and framework behavior
 
@@ -64,6 +64,13 @@ subclass table when the subclass is defined (`for k, v in pairs(super)`).
 presented, `_grid` is nil and the call crashes. Guard every call site with
 `element._grid`.
 
+`present_grid_layout` rebuilds every widget when any layout entry lacks an
+`entry_id` (BI panel entries never have one), and the rebuilt grid has no
+selection. Controller focus therefore needs restoring after each panel rebuild:
+`PanelRuntime.keep_controller_selection` re-selects the row by
+`entry.control_id` (inventory panel) or `entry.option_index` (Armoury panel),
+remembered on the panel element, which survives rebuilds.
+
 ### Inventory background view (loadout) save path
 
 - **Batching:** native `InventoryBackgroundView._equip_local_changes` sends
@@ -99,6 +106,10 @@ presented, `_grid` is nil and the call crashes. Guard every call site with
 - Since 1.14.0, rarity 0 colours are fully transparent and native blueprints skip
   rarity colouring for `rarity <= 0`. Never colour text from `RaritySettings[0]`.
 
+### Settings store does not round-trip large numbers
+
+`Application.set_user_setting` / `user_setting` (what DMF's `mod:set` ends in) keeps integers that fit in 32 bits exactly (second timestamps such as `1775957457` survive), but larger numbers and fractions are kept as floats with about 6 significant digits: a ms timestamp such as 1791676800000 is written to `user_settings.config` as `1791680000000` (seen 2026-12-11 in the user's file). Any save-and-read-back check (`table.equals` on the read-back) fails for such values, and the value reloaded after a restart is off by up to ~1.4 h. Persist ms timestamps (and other values that need more than 6 digits) as decimal strings and `tonumber()` them on read. 32-bit integers, strings and booleans round-trip exactly. This broke every Curio Buyer purchase in 3.9.0-3.9.3 (fixed in 3.9.4, `CurioLedger.persistable_rotation_history`).
+
 ### Cancelled promises never settle
 
 - `Promise.cancel` (`foundation/utilities/promise.lua`) empties the callback
@@ -114,6 +125,55 @@ presented, `_grid` is nil and the call crashes. Guard every call site with
   manual/automatic discard); each runs in its own pcall and a reconfigure
   replaces the table. New code that releases a lock in a promise callback must
   add a reset there.
+
+### Typed letters are hotkeys in four places
+
+A focused text field does not consume keys (checked 2026-12-16, 1.14.3). Letters also reach:
+- the input legend (`ViewElementInputLegend`), which BI's search hides while focused;
+- `ViewElementGrid.draw`: `_sort_button_input` (`hotkey_item_sort`, `O`) cycles the sort option;
+- `ViewElementTabMenu.update`: `_is_handling_navigation_input` with Z/C. It applies to the view's own
+  tabs and to the parent `TabbedMenuViewBase._elements.tab_bar`, because vendor views pass input down;
+- `dmf.check_keybinds()`, which polls raw keys for every mod with no text-input check. Well-behaved
+  mods test `Managers.ui:chat_using_input()` instead.
+
+BI's search switches all four off while writing (`own_typed_hotkeys`, `SearchUI.is_typing`). Do not
+hook `UIConstantElements.using_input`: it also cuts view input, including the field itself. BI's
+rename popup does not have this protection yet.
+
+### Blocked native writes must keep the native contract
+
+`MasteryService.purchase_traits` and `claim_levels_by_new_exp` never reject: they resolve to the list
+of failed operations and to nil. `MasteryView.on_exit`, the sacrifice view and the end-of-mission
+`Promise.all` attach no error handler, so the account-mutation guard resolves these two the same way.
+
+### Buying a blessing in the mastery screen (traced 2026-12-20, game 1.14.3)
+
+`MasteryView._cb_trait_left_pressed` -> `event_add_notification_message` "item_granted" with the trait
+master item -> `event_mastery_traits_update` (`InventoryBackgroundView`, `MasteriesOverviewView`).
+Nothing is sent until `MasteryView.on_exit` calls `purchase_traits`.
+- Trait master items are `item_type = "TRAIT"` with no `rarity` (seen in a user log), so
+  `Items.rarity_color` and the custom-tier wrapper are not called.
+- BI touches this path in two places only: the `_generate_notification_data` hook and the mutation
+  guard. Its grid hooks ignore the mastery views and `CraftingMechanicusReplacePerkView`, which are
+  not in `OWNED_GRID_VIEW_CLASSES`.
+- Running the native view, animator and notification code with both BI hooks for about 61,600 random
+  purchases raised no error. Drawing was stubbed, so engine-level crashes are not covered.
+
+### One hook per game function
+
+`BetterInventory_data.lua` sets `allow_rehooking`, so a second `mod:hook` on the same function replaces the
+first without a message. `GearService.delete_gear_batch` is hooked by the account guard only; the manual
+discard lock observes the promise through `Guard.configure{observers}`.
+
+### Panel row callbacks run during draw
+
+Hotspot callbacks fire inside `ViewElementGrid._draw_grid`. Never call `present_grid_layout` from one: it
+clears the widget list being drawn. Mark the view and let its next update rebuild.
+
+### DMF log calls
+
+`mod:info/warning/error/echo/notify` run the first argument through `string.format`. Pass runtime text
+as a `%s` argument. `verify.ps1` rejects anything but a literal first argument.
 
 ### Favorites
 
@@ -178,6 +238,20 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
 - **Dead code:** `python tools/dead_locals.py scripts/mods/BetterInventory`
   uses the Lua AST. The test harness can't reach locals, so a local referenced
   only at its declaration is dead.
+- **`io_dofile` copies:** DMF `io_dofile` does not cache, so a module loaded
+  by several importers exists once per importer (`layout_content` is loaded by
+  Layout, Cards, Geometry and Blueprints). Module-level caches must live on the
+  mod object (`mod._better_inventory_layout_content_caches`), or clear and
+  invalidate calls only reach one copy. Test harnesses return one shared
+  instance, so test with a second `lua.execute` of the module.
+- **Stale per-pass flags:** a flag read by a later code path must be scoped to
+  the pass that set it (for example `state.started and state.pass_dispatched`
+  in the Curio Buyer deferral). Otherwise a deferral before the next scan can
+  inherit the previous pass's state and skip the rotation gate.
+- **Curio Buyer settings wait for the next rotation:** a finished pass consumes the
+  rotation even when it bought nothing, and `on_setting_changed` never rescans. This is
+  deliberate: a rescan while a slider is being dragged could spend on half-set filters.
+  The near-miss notice and the once-per-rotation tooltip tell the user (FoxyDaddy, 2026-12-17).
 - **Holey tables:** `#t` is undefined when `t` has nil holes. Iterate a fixed
   count when entries may be nil.
 
@@ -258,6 +332,19 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
   `release_portrait_materials` first. Atlas slots are allocated lazily per render
   request (`RenderTargetIconGeneratorBase._handle_request`), so an atlas whose
   profiles each lose their last reference is emptied and destroyed 1 s later.
+  Root fix (3.9.5, after KindaCon still crashed on 3.9.4): GlobalStore builds its
+  unload callback with `callback(mod, "cb_unset_player_icon", ...)`, which looks the
+  method up by name at call time, so BI hooks `get_mod("GlobalStore").cb_unset_player_icon`
+  (installed lazily on the first GlobalStore card) and destroys that card's materials
+  through the grid renderer first. Cards map to grids in a weak table filled by the
+  `_create_entry_widget_from_config` hook, independent of BI's GlobalStore settings
+  (with integration off, BI's present hook returns before retire/release ever ran).
+  Upstream GlobalStore 0.4.0 (Nexus file 692) has the same portrait code as the
+  installed, locally patched copy; it differs only in hooking without
+  `ensure_class_method`. Item icons are safe: Darktide's `_remove_live_item_icon_cb_func`
+  uses the grid renderer, and UIManager shares one atlas generator for icons and portraits.
+  `apply_material_values` skips nil keys, so clearing `texture_icon` never unbinds a
+  live material; only destroying the material does.
 - **MaxStatMark:** subclass hooks on `_present_layout_by_slot_filter` are
   handled by BI's forwarders, as long as BI loads first.
 - **Cosmetic only:** Alf's RGB widget merges BI's `*_r/_g/_b` sliders into one

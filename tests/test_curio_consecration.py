@@ -205,7 +205,8 @@ def main():
         setup(Worker,Guard); Worker.cancel(); context="hub:backoff"; balance=0
         settings._automatic_curio_consecration_queue[account].z.attempted_rarity=nil
         local reads_before=reads
-        for _=1,3600 do tick(1) end
+        -- Occasional blocked frames (another operation) must not reset the back-off.
+        for i=1,3600 do Worker.update(mod,1,i%50==0) end
         assert(reads-reads_before<=10, "stuck consecration polled "..(reads-reads_before).." times")
         assert(#writes==7)
         -- A new context polls promptly again.

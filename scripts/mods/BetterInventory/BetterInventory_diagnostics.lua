@@ -8,6 +8,22 @@ local state = {
 }
 
 local SAMPLE_INTERVAL = 1
+local LOG_EVERY_SAMPLES = 10
+
+local function log_summary(mod)
+	if type(mod) ~= "table" or type(mod.info) ~= "function" then
+		return
+	end
+
+	local parts = {}
+
+	for name, value in pairs(state.counters) do
+		parts[#parts + 1] = name .. "=" .. tostring(value)
+	end
+
+	table.sort(parts)
+	pcall(mod.info, mod, "%s", string.format("Hot-path diagnostics: promises=%d oldest_age=%.1fs lua_kb=%d %s", state.samples.active_promises or 0, state.samples.oldest_operation_age or 0, math.floor(state.samples.lua_memory_kb or 0), table.concat(parts, " ")))
+end
 
 local function reset_storage()
 	state.last_sample_at = 0
@@ -69,6 +85,11 @@ Diagnostics.update = function(mod, dt, curio_acquisition, features)
 	state.samples.oldest_operation_age = oldest_operation_age
 	state.samples.lua_memory_kb = tonumber(collectgarbage("count")) or 0
 	state.samples.sample_count = (state.samples.sample_count or 0) + 1
+
+	-- The opt-in setting exists to collect a baseline, so write it to the log.
+	if state.samples.sample_count % LOG_EVERY_SAMPLES == 0 then
+		log_summary(mod)
+	end
 
 	return true
 end

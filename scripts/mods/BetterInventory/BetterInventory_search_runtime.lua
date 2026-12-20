@@ -202,6 +202,8 @@ local function state_for(runtime, view, create)
 		projection_context = {},
 		query = "",
 		ranks = weak_key_table(),
+		-- The native presentation is the empty-query order, so the first equip keeps the scroll.
+		reordered_query = "",
 		results_ready = false,
 		warm_layout = nil,
 		warm_cursor = nil,
@@ -649,7 +651,12 @@ SearchRuntime.update = function(runtime, view, now)
 	-- Hide changes only the visible layout; `_grid_layout` retains full native
 	-- membership, so later queries and mode changes restore cards without a
 	-- presentation rebuild or icon/resource churn.
-	ok = safe_call(runtime.dependencies.reorder, view, current_mode == "hide")
+	-- Same query (equip, favourite, data refresh): keep the user's scroll; a new query starts at the top.
+	ok = safe_call(runtime.dependencies.reorder, view, current_mode == "hide", state.reordered_query == state.query)
+
+	if ok == true then
+		state.reordered_query = state.query
+	end
 
 	if ok ~= true then
 		local arguments = state.last_present_arguments

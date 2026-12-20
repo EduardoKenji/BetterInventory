@@ -858,6 +858,45 @@ def main() -> None:
     assert view._better_inventory_search_last_text is None
     assert view._better_inventory_search_legend_input_owned is None
 
+    # Nexus request (L10nheart): while typing, O must not cycle the sort option and
+    # Z/C must not switch tabs; everything is handed back afterwards.
+    lua.globals().settings.enable_inventory_search = True
+    typed_view = lua.execute(
+        r'''
+        return {
+            __class_name = "InventoryWeaponsView",
+            _using_cursor_navigation = true,
+            _item_grid = {_sort_button_input = "hotkey_item_sort"},
+            _tab_menu_element = {_is_handling_navigation_input = true},
+            _parent = {_elements = {tab_bar = {_is_handling_navigation_input = true}}},
+            _widgets_by_name = {
+                better_inventory_search_input = {content = {input_text = "", hotspot = {}}},
+            },
+        }
+        '''
+    )
+    hotkeys = lua.eval(
+        "function(view) return tostring(view._item_grid._sort_button_input), view._tab_menu_element._is_handling_navigation_input, view._parent._elements.tab_bar._is_handling_navigation_input end"
+    )
+    assert search_ui.is_typing() is False
+    assert search_ui.focus(typed_view) is True
+    assert search_ui.is_typing() is True
+    assert hotkeys(typed_view) == ("false", False, False)
+    # A sort button set up again mid-typing is blocked again on the next update.
+    typed_view._item_grid._sort_button_input = "hotkey_item_sort"
+    search_ui.update(lua.globals().test_mod, lua.globals().features, typed_view, 6)
+    assert hotkeys(typed_view) == ("false", False, False)
+    search_ui.defocus(typed_view)
+    search_ui.update(lua.globals().test_mod, lua.globals().features, typed_view, 7)
+    assert search_ui.is_typing() is False
+    assert hotkeys(typed_view) == ("hotkey_item_sort", True, True)
+    # Closing the view while typing hands them back too, and never leaves other
+    # mods' keybinds blocked.
+    assert search_ui.focus(typed_view) is True
+    search_ui.release(typed_view)
+    assert search_ui.is_typing() is False
+    assert hotkeys(typed_view) == ("hotkey_item_sort", True, True)
+
     print("BetterInventory search UI tests passed.")
 
 

@@ -241,7 +241,7 @@ Sorting.new_comparator_manager = function(dependencies)
 		return dependencies.is_armoury_sort_view(view)
 	end
 
-	local function item_priority(view, layout_entry)
+	local function item_priority(mod, view, layout_entry)
 		local item = layout_entry and (layout_entry.real_item or layout_entry.item)
 
 		if not item then
@@ -249,18 +249,17 @@ Sorting.new_comparator_manager = function(dependencies)
 		end
 
 		local slots = item.slots
-		local equipped = false
 
-		if slots then
+		-- The ID predates `prioritize_favorites`; it now covers equipped items only.
+		if slots and mod:get("prioritize_equipped_favorites") ~= false then
 			local equipped_ok, equipped_value = dependencies.contracts.safe_method(view, "is_item_equipped_in_any_slot", item, slots)
-			equipped = equipped_ok and equipped_value == true
+
+			if equipped_ok and equipped_value == true then
+				return 2
+			end
 		end
 
-		if equipped then
-			return 2
-		end
-
-		if item.gear_id and type(Items.is_item_id_favorited) == "function" then
+		if item.gear_id and mod:get("prioritize_favorites") ~= false and type(Items.is_item_id_favorited) == "function" then
 			local favorite_ok, favorite_value = dependencies.contracts.safe_call(Items.is_item_id_favorited, item.gear_id)
 
 			if favorite_ok and favorite_value == true then
@@ -285,14 +284,10 @@ Sorting.new_comparator_manager = function(dependencies)
 			return 0
 		end
 
-		local priority = 0
+		local priority = item_priority(mod, view, layout_entry)
 
-		if mod:get("prioritize_equipped_favorites") ~= false then
-			local equipped_favorite_priority = item_priority(view, layout_entry)
-
-			if equipped_favorite_priority > 0 then
-				priority = equipped_favorite_priority + EQUIPPED_FAVORITE_PRIORITY_OFFSET
-			end
+		if priority > 0 then
+			priority = priority + EQUIPPED_FAVORITE_PRIORITY_OFFSET
 		end
 
 		if priority == 0 and mod:get("prioritize_perfect_roll_weapons") ~= false then

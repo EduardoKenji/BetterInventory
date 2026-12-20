@@ -1,4 +1,4 @@
-local MOD_VERSION = "3.9.3"
+local MOD_VERSION = "4.0.0"
 local mod = get_mod("BetterInventory")
 local DEFAULT_OPERATIVE_SLOT_CAPACITY = 10
 local MAX_REASONABLE_OPERATIVE_SLOT_CAPACITY = 64
@@ -528,6 +528,12 @@ return expand_splices({
 					{
 						setting_id = "prioritize_equipped_favorites",
 						tooltip = "prioritize_equipped_favorites_tooltip",
+						type = "checkbox",
+						default_value = true,
+					},
+					{
+						setting_id = "prioritize_favorites",
+						tooltip = "prioritize_favorites_tooltip",
 						type = "checkbox",
 						default_value = true,
 					},
@@ -2308,6 +2314,10 @@ return expand_splices({
 								text = "favorite_marker_position_bottom_left",
 								value = "bottom_left",
 							},
+							{
+								text = "favorite_marker_position_bottom_right",
+								value = "bottom_right",
+							},
 						},
 					},
 					{
@@ -2340,6 +2350,12 @@ return expand_splices({
 						tooltip = "show_item_level_icon_tooltip",
 						type = "checkbox",
 						default_value = false,
+					},
+					{
+						setting_id = "show_weapon_item_level",
+						tooltip = "show_weapon_item_level_tooltip",
+						type = "checkbox",
+						default_value = true,
 					},
 					{
 						setting_id = "equipped_highlight_group",

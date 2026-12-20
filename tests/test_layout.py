@@ -477,6 +477,7 @@ def main() -> None:
 				curio_name_format = "original",
 				curio_generated_name_respect_custom_names = true,
 				show_curio_item_level = true,
+				show_weapon_item_level = true,
 				curio_primary_stat_font_size = 16,
 				curio_secondary_stat_font_size = 13,
 				curio_primary_secondary_spacing = 5,
@@ -1908,6 +1909,16 @@ def main() -> None:
     assert layout.projected_weapon_modifier_records(mod, failing_template_item) is False
     assert layout.projected_weapon_modifier_records(mod, failing_template_item) is False
     assert globals_.weapon_template_lookup_count == failed_lookup_count + 1
+    # DMF io_dofile does not cache: Cards/Blueprints load their own content
+    # instance, which must share the cache that Layout.clear_runtime_caches clears.
+    second_content = lua.execute(
+        LAYOUT_CONTENT_PATH.read_text(encoding="utf-8"), name=str(LAYOUT_CONTENT_PATH)
+    )
+    assert second_content.projected_weapon_modifier_records(mod, failing_template_item) is False
+    assert globals_.weapon_template_lookup_count == failed_lookup_count + 1
+    layout.clear_runtime_caches()
+    assert second_content.projected_weapon_modifier_records(mod, failing_template_item) is False
+    assert globals_.weapon_template_lookup_count == failed_lookup_count + 2
 
     failing_expertise_item = lua.eval(
         """
@@ -5747,6 +5758,46 @@ def main() -> None:
     ) == (12, -5, 17)
     mod.settings.favorite_marker_position = "above_rating"
 
+    # Nexus (Gruberix): weapons get their own power-number toggle; Curios keep theirs.
+    mod.settings.show_weapon_item_level = False
+    for grid_layout in (True, False):
+        mod.settings.enable_grid_layout = grid_layout
+        hidden_weapon_level_blueprint = lua.eval("table.clone")(globals_.raw_test_blueprint)
+        layout.configure_item_blueprint(mod, hidden_weapon_level_blueprint, 640)
+        hidden_weapon_level_pass = blueprint_pass(hidden_weapon_level_blueprint, "item_level")
+        assert not hidden_weapon_level_pass.visibility_function(narrow_weapon_widget.content)
+        assert hidden_weapon_level_pass.visibility_function(detailed_widget.content)
+    mod.settings.enable_grid_layout = True
+
+    # Nexus (Gruberix): bottom-right marker takes the power number's place when
+    # the card hides it and sits just above it when the number is shown.
+    mod.settings.favorite_marker_position = "bottom_right"
+    right_favorite_blueprint = lua.eval("table.clone")(globals_.raw_test_blueprint)
+    layout.configure_item_blueprint(mod, right_favorite_blueprint, 640)
+    right_favorite_pass = blueprint_pass(right_favorite_blueprint, "favorite_icon")
+    assert right_favorite_pass.style.horizontal_alignment == "right"
+    assert right_favorite_pass.style.vertical_alignment == "bottom"
+    right_level_style = blueprint_pass(right_favorite_blueprint, "item_level").style
+    right_base_y = right_level_style.offset[2]
+    right_raised_y = right_base_y - right_level_style.font_size - 4
+    right_hotspot = blueprint_pass(right_favorite_blueprint, "myfav_hotspot")
+    assert right_hotspot.style.horizontal_alignment == "right"
+    assert right_hotspot.style.vertical_alignment == "bottom"
+    right_runtime_style = lua.table_from({"offset": lua.table_from([-8, 0, 16])})
+    right_hidden_content = lua.table_from({"item_level": "500", "better_inventory_is_weapon": True, "better_inventory_is_curio": False, "better_inventory_myfavorites_hotspot_style": lua.table_from({"offset": lua.table_from([-8, 0, 17])})})
+    right_favorite_pass.change_function(right_hidden_content, right_runtime_style, None, 0)
+    assert right_runtime_style.offset[2] == right_base_y
+    assert right_hidden_content.better_inventory_myfavorites_hotspot_style.offset[2] == right_base_y
+    mod.settings.show_weapon_item_level = True
+    shown_level_blueprint = lua.eval("table.clone")(globals_.raw_test_blueprint)
+    layout.configure_item_blueprint(mod, shown_level_blueprint, 640)
+    blueprint_pass(shown_level_blueprint, "favorite_icon").change_function(right_hidden_content, right_runtime_style, None, 0)
+    assert right_runtime_style.offset[2] == right_raised_y
+    right_hidden_content.item_level = ""
+    blueprint_pass(shown_level_blueprint, "favorite_icon").change_function(right_hidden_content, right_runtime_style, None, 0)
+    assert right_runtime_style.offset[2] == right_base_y
+    mod.settings.favorite_marker_position = "above_rating"
+
     grid = lua.table_from({"_menu_settings": lua.table_from({})})
     layout.configure_grid(mod, grid)
     assert (grid._menu_settings.grid_spacing[1], grid._menu_settings.grid_spacing[2]) == (10, 10)
@@ -6196,6 +6247,25 @@ def main() -> None:
             assert(native_calls == before + 1, case.type)
         end
         return true
+    """)
+
+    # Melk borrows the Armoury's divider art, which may not be loaded outside the
+    # hub; drawing an unloaded material crashes the game. The Armoury always has it.
+    lua.execute(r"""
+        local function dividers_changed(class_name, loaded)
+            local changed = false
+            Application.can_get_resource = function(kind) assert(kind == "material") return loaded end
+            TestOverviewUI.update_expanded_vendor_dividers({
+                __class_name = class_name,
+                _better_inventory_armoury_grid_expansion = 200,
+                _item_grid = {update_dividers = function(_, top, top_size) changed = top ~= nil and top_size[1] == 852 end},
+            })
+            return changed
+        end
+        assert(dividers_changed("MarksVendorView", true) == true)
+        assert(dividers_changed("MarksVendorView", false) == false)
+        assert(dividers_changed("CreditsVendorView", false) == true)
+        Application.can_get_resource = nil
     """)
     print("BetterInventory layout behavior tests passed.")
 

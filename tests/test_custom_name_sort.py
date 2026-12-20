@@ -239,6 +239,41 @@ def main():
         ''',
         bootstrap[start:stop],
     )
+    # Nexus request (L10nheart): equipped and favorited items are kept on top independently.
+    lua.execute('''
+        package.loaded["scripts/utilities/items"].is_item_id_favorited = function(gear_id) return gear_id == "fav" or gear_id == "both" end
+        settings = {}
+        local split_mod = {get = function(_, key) return settings[key] end}
+        local function order(equipped, favorites)
+            settings.prioritize_equipped_favorites, settings.prioritize_favorites = equipped, favorites
+            local view = {_sort_options = {{sort_function = function(left, right) return left.item.gear_id < right.item.gear_id end}}}
+            local split_manager = Sorting.new_comparator_manager({
+                begin_view_session = function() end,
+                contracts = {
+                    safe_call = function(callback, ...) return true, callback(...) end,
+                    safe_method = function(_, _, item) return true, item.gear_id == "worn" or item.gear_id == "both" end,
+                },
+                is_armoury_sort_view = function() return false end,
+                is_sortable_view = function() return true end,
+                perfect_roll_dump_stat_value = function() return nil end,
+                register_view_session_cleanup = function() end,
+            })
+            split_manager.configure(split_mod, view)
+            local layout = {}
+            for _, id in ipairs({"aaa", "fav", "worn", "both"}) do
+                layout[#layout + 1] = {item = {gear_id = id, slots = {"slot_primary"}}}
+            end
+            table.sort(layout, view._sort_options[1].sort_function)
+            local ids = {}
+            for i = 1, #layout do ids[i] = layout[i].item.gear_id end
+            return table.concat(ids, ",")
+        end
+        assert(order(nil, nil) == "both,worn,fav,aaa", order(nil, nil))
+        assert(order(true, false) == "both,worn,aaa,fav", order(true, false))
+        assert(order(false, true) == "both,fav,aaa,worn", order(false, true))
+        assert(order(false, false) == "aaa,both,fav,worn", order(false, false))
+    ''')
+
     print("Custom-name sort checks passed.")
 
 

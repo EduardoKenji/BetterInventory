@@ -104,7 +104,7 @@ function AutomaticDiscard.new(transaction, dependencies)
 
 	local function info(mod, message)
 		if mod and type(mod.info) == "function" then
-			mod:info("[Automatic discard] " .. message)
+			mod:info("[Automatic discard] %s", message)
 		end
 	end
 

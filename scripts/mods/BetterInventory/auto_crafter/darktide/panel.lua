@@ -478,12 +478,12 @@ function Panel.new(dependencies)
 		_myfavorites_color_preview = dependencies.myfavorites_color_preview,
 		_select_manual_mark = dependencies.select_manual_mark,
 		_get_selected_manual_mark = dependencies.get_selected_manual_mark,
-		_preview_plan = dependencies.preview_plan,
 		_start_purchase_search = dependencies.start_purchase_search,
 		_stop_active_run = dependencies.stop_active_run,
 		_games_lantern_queue_snapshot = dependencies.games_lantern_queue_snapshot,
 		_games_lantern_import_snapshot = dependencies.games_lantern_import_snapshot,
 		_games_lantern_paste = dependencies.games_lantern_paste,
+		_is_typing = dependencies.is_typing,
 		_games_lantern_clear = dependencies.games_lantern_clear,
 		_games_lantern_select_choice = dependencies.games_lantern_select_choice,
 		_games_lantern_select_queue_job = dependencies.games_lantern_select_queue_job,
@@ -2465,7 +2465,9 @@ function Panel.new(dependencies)
 		local ctrl_v = ctrl_v_down()
 		local paste_pressed = false
 		if ctrl_v and not self._ctrl_v_down then
-			paste_pressed = type(self._games_lantern_paste) == "function"
+			-- Raw key state: without this, Ctrl+V into the search box also starts an import.
+			local typing = type(self._is_typing) == "function" and self._is_typing() == true
+			paste_pressed = type(self._games_lantern_paste) == "function" and not typing
 		end
 		self._ctrl_v_down = ctrl_v
 		local immediate = paste_pressed or self._layout_pending == true or self._presentation_snapshots_dirty == true or self._queue_snapshot_cache == nil or self._import_snapshot_cache == nil

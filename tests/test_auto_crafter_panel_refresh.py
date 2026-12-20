@@ -20,8 +20,9 @@ def main() -> None:
             button = function(index) return held[index] and 1 or 0 end,
             pressed = function(index) return pressed[index] == true end,
         }
-        local pastes = 0
+        local pastes, typing = 0, false
         local panel = PanelModule.new({
+            is_typing = function() return typing end,
             games_lantern_paste = function() pastes = pastes + 1 return true end,
             games_lantern_queue_snapshot = function() return {queue_id = "q", state = "empty", jobs = {}, job_count = 0} end,
             games_lantern_import_snapshot = function() return {state = "idle"} end,
@@ -55,6 +56,17 @@ def main() -> None:
         panel:update(frame)
         assert(pastes == 3, "V without Ctrl pasted")
         held[1] = nil
+        -- Ctrl+V into the search box pastes there, not into the import queue.
+        typing = true
+        held[2] = true
+        panel:update(frame)
+        held[1] = true
+        for _ = 1, 10 do panel:update(frame) end
+        typing = false
+        for _ = 1, 10 do panel:update(frame) end
+        assert(pastes == 3, "Ctrl+V while typing started an import")
+        held[1], held[2] = nil, nil
+        panel:update(frame)
         assert(index_calls <= 7, "button indices resolved " .. index_calls .. " times")
         Keyboard = nil
         '''

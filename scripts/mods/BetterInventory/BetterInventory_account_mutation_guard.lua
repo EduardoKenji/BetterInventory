@@ -3,6 +3,7 @@ local Promise = require("scripts/foundation/utilities/promise")
 local Guard = {}
 local auto_crafter
 local additional_busy
+local observers = {}
 local logout_resets = {}
 local host_mod
 local owned_call_depth = 0
@@ -98,6 +99,7 @@ function Guard.configure(dependencies)
 	host_mod = dependencies.mod or host_mod
 	auto_crafter = dependencies.auto_crafter or auto_crafter
 	additional_busy = dependencies.additional_busy or additional_busy
+	observers = dependencies.observers or observers
 	-- Replaced, not appended: a reconfigure can never duplicate or keep a stale reset.
 	logout_resets = dependencies.logout_resets or logout_resets
 	if host_mod and type(host_mod.persistent_table) == "function" then
@@ -279,6 +281,15 @@ function Guard.intercept(kind, original, service, ...)
 		notify("Wait for the current Auto Crafter request to settle before " .. tostring(kind) .. ".")
 	end
 
+	-- Native callers attach no error handler to these two: a failed claim resolves
+	-- to nil, and failed trait purchases resolve to the operations, which
+	-- MasteryView then marks unspent. A rejection left them shown as bought.
+	if kind == "mastery.claim_levels_by_new_exp" then
+		return Promise.resolved()
+	elseif kind == "mastery.purchase_traits" then
+		return Promise.resolved((select(2, ...)) or {})
+	end
+
 	return rejected(kind)
 end
 
@@ -297,7 +308,14 @@ function Guard.install_hooks(mod)
 				if type(service_class[method_name]) == "function" then
 					local kind = definition.prefix .. "." .. method_name
 					local hook_ok, hook_error = pcall(mod.hook, mod, service_class, method_name, function(original, service, ...)
-						return Guard.intercept(kind, original, service, ...)
+						local result = Guard.intercept(kind, original, service, ...)
+						-- DMF keeps one handler per mod and method: a second hook elsewhere
+						-- would replace this guard, so interested code observes the result here.
+						local observe = observers[kind]
+
+						if observe then observe(result) end
+
+						return result
 					end)
 
 					if hook_ok then

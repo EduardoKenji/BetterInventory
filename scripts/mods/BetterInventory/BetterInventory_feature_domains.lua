@@ -347,6 +347,15 @@ Domains.global_store.release_portrait_materials = function(item_grid, destroy_wi
 	return released
 end
 
+-- Root fix for every portrait unload path (scroll-time re-presents, view close,
+-- paths that bypass BI's grid hooks): run from GlobalStore's own unset callback,
+-- before it releases the portrait through the vendor view's renderer.
+Domains.global_store.release_widget_material = function(item_grid, widget, destroy_widget)
+	local renderer = type(item_grid) == "table" and not item_grid._destroyed and grid_card_renderer(item_grid)
+
+	return renderer and type(destroy_widget) == "function" and type(widget) == "table" and pcall(destroy_widget, renderer, widget) or false
+end
+
 Domains.global_store.retire_grid_generation = function(item_grid, layout, ui_manager, destroy_widget)
 	if not Domains.global_store.grid_rebuild_required(item_grid, layout) then
 		return 0, false

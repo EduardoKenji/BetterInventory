@@ -13,6 +13,7 @@ function ArmouryPanel.new(dependencies)
 	local controller_element_state = dependencies.controller_element_state
 	local clear_controller_element_selection = dependencies.clear_controller_element_selection
 	local restore_controller_element = dependencies.restore_controller_element
+	local keep_controller_selection = dependencies.keep_controller_selection
 	local ARMOURY_NATIVE_SORT_PANEL_REFERENCE = dependencies.ARMOURY_NATIVE_SORT_PANEL_REFERENCE
 	local ARMOURY_NATIVE_SORT_PANEL_WIDTH = dependencies.ARMOURY_NATIVE_SORT_PANEL_WIDTH
 	local ARMOURY_NATIVE_SORT_PANEL_HEIGHT = dependencies.ARMOURY_NATIVE_SORT_PANEL_HEIGHT
@@ -258,6 +259,7 @@ local function armoury_native_sort_entries(mod, layout, view)
 
 	if not collapsed.sorting then
 		entries[#entries + 1] = armoury_native_sort_priority_entry(mod, layout, view, "prioritize_equipped_favorites", mod:localize("prioritize_equipped_favorites_inventory_label"))
+		entries[#entries + 1] = armoury_native_sort_priority_entry(mod, layout, view, "prioritize_favorites", mod:localize("prioritize_favorites_inventory_label"))
 		entries[#entries + 1] = armoury_native_sort_priority_entry(mod, layout, view, "prioritize_perfect_roll_weapons", mod:localize("prioritize_perfect_roll_weapons_inventory_label"))
 	end
 
@@ -447,9 +449,7 @@ local function capture_armoury_sort_panel_controller_focus(mod, view, input_serv
 			item_grid:disable_input(true)
 		end
 
-		if panel._grid and type(panel.selected_grid_index) == "function" and not panel:selected_grid_index() and type(panel.select_first_index) == "function" then
-			panel:select_first_index()
-		end
+		keep_controller_selection(panel)
 	end
 
 	return focused
@@ -583,7 +583,7 @@ local function setup_armoury_native_sort_panel(mod, layout, view, ViewElementGri
 
 	if not success or not panel then
 		if type(mod.error) == "function" then
-			mod:error("BetterInventory Armoury native-sort panel could not initialize: " .. tostring(panel))
+			mod:error("BetterInventory Armoury native-sort panel could not initialize: %s", tostring(panel))
 		end
 
 		if type(view._remove_element) == "function" then
@@ -617,10 +617,7 @@ local function setup_armoury_native_sort_panel(mod, layout, view, ViewElementGri
 		panel:set_visibility(true)
 	end
 
-	local entries = armoury_native_sort_entries(mod, layout, view)
-
-	panel:update_grid_height(ARMOURY_NATIVE_SORT_PANEL_HEIGHT, ARMOURY_NATIVE_SORT_PANEL_HEIGHT)
-	panel:present_grid_layout(entries, ARMOURY_NATIVE_SORT_BLUEPRINTS)
+	rebuild_armoury_native_sort_panel(view)
 	features.update_armoury_native_sort_panel(view)
 
 	return true

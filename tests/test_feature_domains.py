@@ -442,6 +442,23 @@ def main() -> None:
     assert global_store.release_portrait_materials(lua.globals().release_grid, None) == 0
     assert global_store.release_portrait_materials(None, lua.globals().destroy_widget) == 0
 
+    # Nexus (ghos7ger, KindaCon, 3.9.4): GlobalStore's own unset callback runs on
+    # unload paths BI's grid hooks never see; it releases one card through the grid renderer.
+    lua.globals().install_portrait_generation(global_grid, 200, 2)
+    lua.execute("destroyed_with = {}")
+    card = global_grid._all_grid_widgets[1]
+    assert global_store.release_widget_material(global_grid, card, lua.globals().destroy_widget) is True
+    assert lua.eval("#destroyed_with == 1 and destroyed_with[1] == grid_renderer") is True
+    assert card.material is None
+    assert global_grid._all_grid_widgets[2].material is True
+    global_grid._destroyed = True
+    assert global_store.release_widget_material(global_grid, card, lua.globals().destroy_widget) is False
+    global_grid._destroyed = None
+    assert global_store.release_widget_material(None, card, lua.globals().destroy_widget) is False
+    assert global_store.release_widget_material(global_grid, None, lua.globals().destroy_widget) is False
+    assert global_store.release_widget_material(global_grid, card, None) is False
+    assert lua.eval("#destroyed_with") == 1
+
     print("BetterInventory feature-domain boundary tests passed.")
 
 

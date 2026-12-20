@@ -831,7 +831,7 @@ local function add_name_it_curio_title_pass(pass_template, options)
 	}
 end
 
-local function configure_favorite_marker(mod, pass_template, text_left)
+local function configure_favorite_marker(mod, pass_template, text_left, item_level_pass, item_level_shown)
 	local favorite_icon = pass_by_style_id(pass_template, "favorite_icon")
 
 	if not favorite_icon or not favorite_icon.style then
@@ -937,6 +937,45 @@ local function configure_favorite_marker(mod, pass_template, text_left)
 			-- creation hook in BetterInventory.lua stores that real runtime hotspot
 			-- style on shared widget content, allowing this callback (which Darktide
 			-- reliably executes) to keep the click target on the visible marker.
+			local runtime_hotspot_style = content and content.better_inventory_myfavorites_hotspot_style
+
+			if runtime_hotspot_style and runtime_hotspot_style.offset and runtime_hotspot_style.offset[2] ~= offset_y then
+				runtime_hotspot_style.offset[2] = offset_y
+			end
+		end
+	elseif favorite_marker_position == "bottom_right" then
+		-- Shares the item power corner: on its baseline when this card hides the
+		-- number, stacked just above it otherwise.
+		local level_style = item_level_pass and item_level_pass.style
+		local base_y = level_style and level_style.offset and tonumber(level_style.offset[2]) or -5
+		local raised_y = base_y - ((level_style and tonumber(level_style.font_size)) or 20) - 4
+
+		favorite_style.horizontal_alignment = "right"
+		favorite_style.vertical_alignment = "bottom"
+		favorite_style.text_horizontal_alignment = "right"
+		favorite_style.text_vertical_alignment = "bottom"
+		favorite_style.offset = {
+			-8,
+			raised_y,
+			16,
+		}
+		align_myfavorites_hotspot("right", "bottom", favorite_style.offset, favorite_style.size)
+
+		local original_change_function = favorite_icon.change_function
+
+		favorite_icon.change_function = function(content, style, animations, dt)
+			if original_change_function then
+				original_change_function(content, style, animations, dt)
+			end
+
+			local level_text = content and content.item_level
+			local level_visible = level_text ~= nil and level_text ~= "" and (type(item_level_shown) ~= "function" or item_level_shown(content))
+			local offset_y = level_visible and raised_y or base_y
+
+			if style.offset[2] ~= offset_y then
+				style.offset[2] = offset_y
+			end
+
 			local runtime_hotspot_style = content and content.better_inventory_myfavorites_hotspot_style
 
 			if runtime_hotspot_style and runtime_hotspot_style.offset and runtime_hotspot_style.offset[2] ~= offset_y then

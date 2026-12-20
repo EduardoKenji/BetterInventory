@@ -357,6 +357,13 @@ local function install_item_overrides()
 	if gsc_captured_name_wrapper and type(state.base_name_fallback) == "function" then
 		Items.gsc_original_rarity_display_name = state.base_name_fallback
 	end
+	-- red_weapons_at_home added by a hot reload captures our wrapper the same way.
+	if type(state.color_wrapper) == "function" and Items.original_rarity_color == state.color_wrapper then
+		Items.original_rarity_color = state.base_color_fallback
+	end
+	if type(state.name_wrapper) == "function" and Items.original_rarity_display_name == state.name_wrapper then
+		Items.original_rarity_display_name = state.base_name_fallback
+	end
 
 	if Items.rarity_color ~= state.color_wrapper then
 		state.color_fallback = Items.rarity_color

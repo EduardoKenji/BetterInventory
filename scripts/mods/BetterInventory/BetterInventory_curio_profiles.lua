@@ -365,26 +365,6 @@ local function known_character_slots(mod, capacity)
 	return profile_state.character_slots
 end
 
-local function prune_character_exclusion(mod, character_id)
-	local saved = mod:get(CHARACTER_SELECTION_SETTING_ID)
-	local key = tostring(character_id)
-
-	if type(saved) ~= "table" or saved[key] ~= false then
-		return
-	end
-
-	local selection = {}
-
-	for saved_id, enabled_value in pairs(saved) do
-		if tostring(saved_id) ~= key and enabled_value == false then
-			selection[tostring(saved_id)] = false
-		end
-	end
-
-	mod:set(CHARACTER_SELECTION_SETTING_ID, next(selection) and selection or nil, false)
-	profile_state.character_selection = nil
-end
-
 local function character_slot_setting_id(index)
 	return CHARACTER_SLOT_SETTING_PREFIX .. tostring(index)
 end
@@ -533,7 +513,6 @@ local function reconcile_character_slots(mod, summaries, confirm_absences)
 	local slots = sanitize_character_slots(previous, capacity)
 	local summaries_by_id = {}
 	local assigned_ids = {}
-	local evicted_ids = {}
 
 	for index = 1, #summaries do
 		local summary = summaries[index]
@@ -565,7 +544,6 @@ local function reconcile_character_slots(mod, summaries, confirm_absences)
 			local missing_confirmations = (slot.missing_confirmations or 0) + 1
 
 			if missing_confirmations >= 2 then
-				evicted_ids[#evicted_ids + 1] = character_id
 				slots[index] = {}
 			else
 				slot.missing_confirmations = missing_confirmations
@@ -598,10 +576,6 @@ local function reconcile_character_slots(mod, summaries, confirm_absences)
 		profile_state.character_slots = slots
 		profile_state.profile_revision = profile_state.profile_revision + 1
 		mod:set(CHARACTER_SLOTS_SETTING_ID, slots, false)
-	end
-
-	for index = 1, #evicted_ids do
-		prune_character_exclusion(mod, evicted_ids[index])
 	end
 
 	if #summaries > capacity then

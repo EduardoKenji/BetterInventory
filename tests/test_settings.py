@@ -151,6 +151,7 @@ def main() -> None:
 			curio_name_format = "original",
 			curio_generated_name_respect_custom_names = true,
 			show_curio_item_level = true,
+			show_weapon_item_level = true,
 			curio_secondary_color_mode = "category",
 			expand_inventory_window = true,
 			weapon_extra_width_column_threshold = "four_plus",
@@ -473,6 +474,8 @@ def main() -> None:
 				captured_grid_present_hook = callback
 			elseif target == test_modify_view and method == "present_grid_layout" then
 				captured_modify_present_hook = callback
+			elseif target == test_global_store_mod and method == "cb_unset_player_icon" then
+				captured_global_store_unset_hook = callback
 			end
         end
 
@@ -511,6 +514,10 @@ def main() -> None:
 				return visible_equipment_available and test_visible_equipment or nil
 			end
 
+			if name == "GlobalStore" then
+				return test_global_store_mod
+			end
+
         end
 
         function require(path)
@@ -522,6 +529,8 @@ def main() -> None:
 				return test_view_element_grid
 			elseif path == "scripts/ui/views/crafting_mechanicus_modify_view/crafting_mechanicus_modify_view" then
 				return test_modify_view
+			elseif path == "scripts/managers/ui/ui_widget" then
+				return test_ui_widget or {}
 			end
 
             return {}
@@ -1182,6 +1191,39 @@ def main() -> None:
     )
     assert globals_.unsupported_grid_callback_argument is None
 
+    # Nexus (ghos7ger, KindaCon, 3.9.4): GlobalStore's unset callback releases the
+    # portrait material through the vendor view's renderer. BI wraps it, for every
+    # GlobalStore card and regardless of BI's GlobalStore settings, so the grid
+    # renderer that owns the material destroys it first.
+    lua.execute(
+        """
+        global_store_calls = {}
+        test_ui_widget = {destroy = function(renderer, widget)
+            global_store_calls[#global_store_calls + 1] = renderer == global_store_grid._ui_resource_renderer and "grid_destroy" or "wrong_destroy"
+        end}
+        test_global_store_mod = {cb_unset_player_icon = function(self, widget, renderer)
+            global_store_calls[#global_store_calls + 1] = renderer == "view_renderer" and "unset" or "bad_unset"
+        end}
+        global_store_widget = {content = {}, style = {}, passes = {}}
+        global_store_grid = {
+            _ui_resource_renderer = {name = "grid"},
+            _parent = {__class_name = "CreditsVendorView", _optional_store_service = "get_all_characters_store_custom"},
+        }
+        captured_grid_widget_hook(function() return global_store_widget, {} end, global_store_grid, {}, "test", "pressed", "right_pressed", "double_pressed")
+        assert(captured_global_store_unset_hook, "GlobalStore unset callback was not wrapped")
+        captured_global_store_unset_hook(test_global_store_mod.cb_unset_player_icon, test_global_store_mod, global_store_widget, "view_renderer")
+        assert(global_store_calls[1] == "grid_destroy" and global_store_calls[2] == "unset" and #global_store_calls == 2)
+        -- After the grid is gone the original still runs, without a destroy.
+        global_store_grid._destroyed = true
+        captured_global_store_unset_hook(test_global_store_mod.cb_unset_player_icon, test_global_store_mod, global_store_widget, "view_renderer")
+        assert(global_store_calls[3] == "unset" and #global_store_calls == 3)
+        -- Cards of other grids are passed through untouched.
+        captured_global_store_unset_hook(test_global_store_mod.cb_unset_player_icon, test_global_store_mod, {content = {}}, "view_renderer")
+        assert(global_store_calls[4] == "unset" and #global_store_calls == 4)
+        test_ui_widget = nil
+        """
+    )
+
     # Native Melk uses the Armoury store-item card profile even if an outer mod
     # bypasses MarksVendorView.present_grid_layout and presents through the
     # shared grid directly. Unknown custom Marks services remain native.
@@ -1655,6 +1697,21 @@ def main() -> None:
     assert settings.highlight_equipped_items == "off"
     settings._equipped_highlight_mode_v1_migrated = True
     settings.highlight_equipped_items = "soft_glow"
+
+    # v4.0.0 split "equipped and favorited on top": off stays off for both, on
+    # stays on for both, and later choices are never overwritten.
+    for previous, migrated in ((False, False), (True, True)):
+        settings._prioritize_favorites_v1_migrated = None
+        settings.prioritize_equipped_favorites = previous
+        settings.prioritize_favorites = True
+        mod.on_enabled()
+        assert settings.prioritize_favorites is migrated
+        assert settings.prioritize_equipped_favorites is previous
+        assert settings._prioritize_favorites_v1_migrated is True
+    settings.prioritize_equipped_favorites = False
+    mod.on_enabled()
+    assert settings.prioritize_favorites is True
+    settings.prioritize_equipped_favorites = True
 
     settings._curio_heavy_default_v1_migrated = False
     settings.curio_stat_compression = "none"
@@ -2982,6 +3039,8 @@ def main() -> None:
     settings.prioritize_equipped_favorites = False
     mod.on_setting_changed("prioritize_equipped_favorites")
     assert globals_.inventory_sort_syncs == 1
+    mod.on_setting_changed("prioritize_favorites")
+    assert globals_.inventory_sort_syncs == 2
     visibility_syncs_before = globals_.sort_visibility_syncs or 0
     mod.on_setting_changed("sort_option_rarity_desc")
     mod.on_setting_changed("sort_option_name_asc")
@@ -3183,7 +3242,7 @@ def main() -> None:
     defaults = {}
     setting_ids = set()
 
-    assert data.version == "3.9.3"
+    assert data.version == "4.0.0"
 
     gradient_name = localization["mod_name"]["en"]
     assert gradient_name.startswith("{#color(174,239,105)}B")
@@ -4008,6 +4067,7 @@ def main() -> None:
     assert defaults["curio_display_profile"] == "detailed"
     assert defaults["show_curio_item_level"] is True
     assert defaults["prioritize_equipped_favorites"] is True
+    assert defaults["prioritize_favorites"] is True
     assert defaults["show_inventory_options_widget"] is True
     assert defaults["prioritize_perfect_roll_weapons"] is True
     assert "enable_inventory_options_panel_prototype" not in defaults
@@ -4084,6 +4144,7 @@ def main() -> None:
     assert defaults["curio_primary_secondary_spacing"] == 5
     assert defaults["curio_secondary_color_mode"] == "category"
     assert defaults["show_item_level_icon"] is False
+    assert defaults["show_weapon_item_level"] is True
     assert defaults["curio_health_color_preset"] == "red"
     assert defaults["curio_toughness_color_preset"] == "light_blue"
     assert defaults["curio_wound_color_preset"] == "purple"

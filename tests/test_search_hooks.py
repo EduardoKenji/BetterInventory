@@ -122,8 +122,14 @@ def main() -> None:
                 return definitions
             end,
             release = function(view) calls.ui_release = view end,
+            is_typing = function() return typing == true end,
         }
-        function require(path) error(path) end
+        dmf_mod = klass("dmf", {check_keybinds = function() end})
+        ui_manager = klass("ui_manager", {chat_using_input = function() end})
+        function require(path)
+            if path == "scripts/managers/ui/ui_manager" then return ui_manager end
+            error(path)
+        end
         ''',
     )
     module = lua.execute(MODULE_PATH.read_text(encoding="utf-8"), name=str(MODULE_PATH))
@@ -150,6 +156,7 @@ def main() -> None:
             "MarksVendorView": lua.globals().marks_vendor,
             "VendorViewBase": lua.globals().vendor,
             "ViewElementGrid": lua.globals().grid_element,
+            "dmf_mod": lua.globals().dmf_mod,
             "release_item_grid_view_runtime": lua.eval(
                 "function(view) calls.grid_runtime_release = (calls.grid_runtime_release or 0) + 1; calls.grid_runtime_view = view end"
             ),
@@ -269,6 +276,26 @@ def main() -> None:
     assert lua.execute('return safe_hooks["barter:update"] == nil') is True
     assert lua.execute("return calls.ui_release == nil") is True
     assert lua.execute("return calls.release == nil") is True
+
+    # Nexus request (L10nheart): typed letters must not fire other mods' keybinds.
+    lua.execute(
+        r'''
+        local keybind_checks = 0
+        local check = function() keybind_checks = keybind_checks + 1 end
+        local chat = function() return false end
+        hooks["dmf:check_keybinds"](check)
+        assert(keybind_checks == 1)
+        assert(hooks["ui_manager:chat_using_input"](chat, {}) == false)
+        typing = true
+        hooks["dmf:check_keybinds"](check)
+        assert(keybind_checks == 1, "keybinds ran while typing")
+        assert(hooks["ui_manager:chat_using_input"](chat, {}) == true)
+        typing = false
+        hooks["dmf:check_keybinds"](check)
+        assert(keybind_checks == 2)
+        assert(hooks["ui_manager:chat_using_input"](function() return true end, {}) == true)
+        '''
+    )
 
     print("BetterInventory search hook tests passed.")
 

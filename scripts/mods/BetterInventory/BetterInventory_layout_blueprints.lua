@@ -102,6 +102,14 @@ Blueprints.configure_native_item_blueprint = function(mod, item_blueprint, grid_
 	local show_pattern_mark = setting(mod, "show_pattern_mark", false)
 	local show_curio_quality = setting(mod, "show_curio_quality", false)
 	local show_curio_item_level = setting(mod, "show_curio_item_level", true)
+	local show_weapon_item_level = setting(mod, "show_weapon_item_level", true)
+	local function item_level_shown(content)
+		if content_is_curio(content) then
+			return show_curio_item_level
+		end
+
+		return show_weapon_item_level or not content_is_weapon(content)
+	end
 	local quick_look_card_present = has_quick_look_card_passes(pass_template)
 	local weapon_modifier_stats_enabled = setting(mod, "enable_quick_look_card_single_column_integration", true)
 	local character_overview_dump_stat_only = configuration.character_overview == true and setting(mod, "character_overview_show_only_dump_stat", true)
@@ -194,9 +202,12 @@ Blueprints.configure_native_item_blueprint = function(mod, item_blueprint, grid_
 	end)
 
 	if sub_display_name then
+		-- Resolved at build time like the rating passes; visibility runs per widget every frame.
+		local show_curio_sub_name = show_curio_quality and not detailed_curio_profile and RarityRating.item_mode(mod, "curio", configuration) == RarityRating.MODE_OFF
+
 		sub_display_name.visibility_function = function(content)
 			if content_is_curio(content) then
-				return show_curio_quality and not detailed_curio_profile and RarityRating.item_mode(mod, "curio", configuration) == RarityRating.MODE_OFF
+				return show_curio_sub_name
 			end
 
 			return content_is_weapon(content) and show_pattern_mark
@@ -230,9 +241,7 @@ Blueprints.configure_native_item_blueprint = function(mod, item_blueprint, grid_
 		end
 	end
 
-	preserve_visibility(item_level, function(content)
-		return not content_is_curio(content) or show_curio_item_level
-	end)
+	preserve_visibility(item_level, item_level_shown)
 
 	if global_store_multicolumn and item_level and item_level.style then
 		item_level.style.text_color = table.clone(DEFAULT_ARMOURY_ITEM_LEVEL_COLOR)
@@ -367,7 +376,7 @@ Blueprints.configure_native_item_blueprint = function(mod, item_blueprint, grid_
 
 	set_visibility(pass_by_style_id(pass_template, "rarity_tag"), setting(mod, "show_rarity_tag", true))
 	configure_equipped_highlight(mod, pass_template, card_width, item_size[2] or 110)
-	configure_favorite_marker(mod, pass_template, 15)
+	configure_favorite_marker(mod, pass_template, 15, item_level, item_level_shown)
 
 	if managed_native_card then
 		add_custom_content_passes(mod, pass_template, card_width, 15, sub_display_name and sub_display_name.style, {
@@ -471,6 +480,14 @@ Blueprints.configure_item_blueprint = function(mod, item_blueprint, grid_width, 
 	local detailed_curio_profile = curio_display_profile == "detailed"
 	local show_curio_quality = setting(mod, "show_curio_quality", false)
 	local show_curio_item_level = setting(mod, "show_curio_item_level", true)
+	local show_weapon_item_level = setting(mod, "show_weapon_item_level", true)
+	local function item_level_shown(content)
+		if content_is_curio(content) then
+			return show_curio_item_level
+		end
+
+		return show_weapon_item_level or not content_is_weapon(content)
+	end
 
 	item_blueprint.size = item_size
 	item_blueprint.pass_template = pass_template
@@ -611,9 +628,7 @@ Blueprints.configure_item_blueprint = function(mod, item_blueprint, grid_width, 
 		-- space below it.
 		item_level.style.offset[2] = -global_store_price_row_offset
 	end
-	preserve_visibility(item_level, function(content)
-		return not content_is_curio(content) or show_curio_item_level
-	end)
+	preserve_visibility(item_level, item_level_shown)
 
 	if configuration.store_item then
 		local wallet_icon = pass_by_style_id(pass_template, "wallet_icon")
@@ -804,7 +819,7 @@ Blueprints.configure_item_blueprint = function(mod, item_blueprint, grid_width, 
 	configure_equipped_highlight(mod, pass_template, card_width, card_height)
 	configure_new_item_highlight(mod, pass_template, card_width, card_height)
 
-	configure_favorite_marker(mod, pass_template, text_left)
+	configure_favorite_marker(mod, pass_template, text_left, item_level, item_level_shown)
 
 	local salvage_icon = pass_by_style_id(pass_template, "salvage_icon")
 	local salvage_circle = pass_by_style_id(pass_template, "salvage_circle")

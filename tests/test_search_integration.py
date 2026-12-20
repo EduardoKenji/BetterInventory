@@ -418,6 +418,27 @@ def main() -> None:
 			_item_grid = in_place_grid,
 		}
 		melk_in_place_result = runtime_instance.dependencies.reorder(melk_in_place_view, false)
+		-- Nexus (Gruberix): update_grid_layout scrolls to index 1; a same-query
+		-- reorder restores the previous offset instantly, a new query does not.
+		in_place_grid.length_scrolled = function(self) return self._scrolled or 0 end
+		in_place_grid.scroll_length = function() return 1000 end
+		in_place_grid.set_scrollbar_progress = function(self, progress, instant)
+			self._scrolled = progress * 1000
+			scroll_set_instant = instant
+		end
+		local native_update = in_place_grid.update_grid_layout
+		in_place_grid.update_grid_layout = function(self, layout)
+			native_update(self, layout)
+			self._scrolled = 0
+		end
+		in_place_grid._scrolled = 300
+		kept_scroll_result = runtime_instance.dependencies.reorder(in_place_view, false, true)
+		kept_scroll = in_place_grid._scrolled
+		in_place_grid._scrolled = 300
+		runtime_instance.dependencies.reorder(in_place_view, false, false)
+		new_query_scroll = in_place_grid._scrolled
+		in_place_grid.update_grid_layout = native_update
+		in_place_grid.length_scrolled, in_place_grid.scroll_length, in_place_grid.set_scrollbar_progress = nil, nil, nil
 		stress_buffers = in_place_view._better_inventory_search_grid_buffers
 		stress_source_position_count = 0
 		for _ in pairs(stress_buffers.source_positions) do
@@ -426,16 +447,20 @@ def main() -> None:
         ''',
     )
     assert lua.globals().in_place_result is True
+    assert lua.globals().kept_scroll_result is True
+    assert lua.globals().kept_scroll == 300
+    assert lua.globals().scroll_set_instant is True
+    assert lua.globals().new_query_scroll == 0
     assert lua.globals().second_in_place_result is True
     assert lua.globals().hide_in_place_result is True
     assert lua.globals().restore_in_place_result is True
     assert lua.globals().fallback_in_place_result is True
-    assert lua.globals().in_place_updates == 26
-    assert lua.globals().global_store_normalizations == 26
+    assert lua.globals().in_place_updates == 28
+    assert lua.globals().global_store_normalizations == 28
     assert lua.execute("return global_store_last_grid == in_place_grid") is True
     assert (
         lua.globals().global_store_normalization_routes["CreditsVendorView:global"]
-        == 25
+        == 27
     )
     assert (
         lua.globals().global_store_normalization_routes[

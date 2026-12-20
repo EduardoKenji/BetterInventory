@@ -5,6 +5,7 @@ local function optional_require(path)
 end
 local GameCreditsGoodsVendorView = optional_require("scripts/ui/views/credits_goods_vendor_view/credits_goods_vendor_view")
 local GameMarksVendorView = optional_require("scripts/ui/views/marks_vendor_view/marks_vendor_view")
+local GameUIManager = optional_require("scripts/managers/ui/ui_manager")
 local SearchHooks = {}
 
 local function method_available(target, method_name)
@@ -179,6 +180,25 @@ SearchHooks.install = function(dependencies)
 		end
 		if ensure_class_method(MarksVendorView, "destroy") then
 			mod:hook_safe(MarksVendorView, "destroy", release_item_grid_view_runtime)
+		end
+	end
+
+	-- Mod keybinds fire on raw key presses, so typed letters opened other mods'
+	-- menus. Hold them back while typing, and answer "yes" to mods that poll keys
+	-- themselves and ask whether the chat is being typed in.
+	if type(SearchUI.is_typing) == "function" then
+		if method_available(dependencies.dmf_mod, "check_keybinds") then
+			mod:hook(dependencies.dmf_mod, "check_keybinds", function(func, ...)
+				if not SearchUI.is_typing() then
+					return func(...)
+				end
+			end)
+		end
+
+		if method_available(GameUIManager, "chat_using_input") then
+			mod:hook(GameUIManager, "chat_using_input", function(func, ...)
+				return SearchUI.is_typing() or func(...)
+			end)
 		end
 	end
 

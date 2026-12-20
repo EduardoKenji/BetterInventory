@@ -290,10 +290,12 @@ function ImportedQueueWorkflow.install(self, services)
 		if policy.auto_crafter_upgrade_expertise_500 == true and (tonumber(item.expertise_level) or -1) < MAX_EXPERTISE_LEVEL then
 			return false, "completed queue weapon " .. label .. " is below item level 500"
 		end
-		if policy.auto_crafter_change_perks == true and not has_trait_targets(item.perks, job.perks) then
+		-- Perk/blessing changes run only with mastery 20 (same rule as phase4_workflow).
+		local mastery_enabled = policy.auto_crafter_level_mastery_20 == true
+		if mastery_enabled and policy.auto_crafter_change_perks == true and not has_trait_targets(item.perks, job.perks) then
 			return false, "completed queue weapon " .. label .. " changed perks"
 		end
-		if policy.auto_crafter_change_blessings == true and not has_trait_targets(item.traits, job.blessings) then
+		if mastery_enabled and policy.auto_crafter_change_blessings == true and not has_trait_targets(item.traits, job.blessings) then
 			return false, "completed queue weapon " .. label .. " changed blessings"
 		end
 

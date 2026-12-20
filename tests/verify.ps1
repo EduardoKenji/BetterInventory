@@ -37,6 +37,13 @@ foreach ($releaseFile in @($releasePackager, $packagingDocumentation)) {
 	}
 }
 
+# DMF runs the first log argument through string.format, so runtime text in it
+# (a "21% Health" Curio, an error message) is lost and shows a red error instead.
+$unescapedLogs = @($runtimeLuaFiles | Select-String -Pattern 'mod:(info|warning|error|echo|notify|debug)\((?!"[^"]*"\s*[,)])')
+if ($unescapedLogs.Count -gt 0) {
+	throw "DMF log calls must pass runtime text as a %s argument: $($unescapedLogs[0].Path):$($unescapedLogs[0].LineNumber)"
+}
+
 $main = Get-Content -LiteralPath (Join-Path $scriptRoot "BetterInventory.lua") -Raw
 $main = @(
 	$main
@@ -46,6 +53,11 @@ $main = @(
 	Get-Content -LiteralPath (Join-Path $scriptRoot "BetterInventory_option_dependencies.lua") -Raw
 ) -join "`n"
 $curioVisualPlan = Get-Content -LiteralPath (Join-Path $projectRoot "docs\v1.9.4-curio-card-visuals-plan.md") -Raw
+
+# DMF replaces a mod's first hook with its second, which silently removed the account guard.
+if ($main -match 'hook(_safe)?\("?GearService"?,\s*"delete_gear_batch"' -or $main -notmatch '\["gear\.delete_gear_batch"\]\s*=\s*Features\.observe_manual_discard_settlement') {
+	throw "delete_gear_batch must be hooked only by the account-mutation guard, with the manual discard lock as its observer."
+}
 
 if ($main -notmatch 'mod:hook\(InventoryWeaponsView,\s*"present_grid_layout"') {
 	throw "The InventoryWeaponsView hook was not found."
@@ -119,7 +131,7 @@ if ($main -notmatch 'mod:hook\(MarksVendorView,\s*"present_grid_layout"' -or $ma
 	throw "The native and GlobalStore Sire Melk grid routes were not found."
 }
 
-if ($main -notmatch 'pack_values\(pcall\(func,[\s\S]*?unpack_values\(results,\s*2,\s*result_count\)') {
+if ($main -notmatch 'pack_values\(xpcall\(function\(\)\s*return func\(view,\s*layout,\s*on_present_callback\)[\s\S]*?unpack_values\(results,\s*2,\s*result_count\)') {
 	throw "The active-grid hook must restore context while preserving every wrapped return value."
 }
 
@@ -209,7 +221,7 @@ if ($LASTEXITCODE -ne 0) {
 	throw "Runtime bundle manifest checks failed."
 }
 
-if ($operationArbiter -notmatch 'popup_id\s*=\s*nil' -or $features -notmatch 'event_remove_ui_popup' -or $features -notmatch 'active_popups' -or $features -notmatch 'Features\.reconcile_discard_transaction' -or $main -notmatch 'Features\.reconcile_discard_transaction\(\)' -or ($features -notmatch 'discard_transaction_is_current\("automatic",\s*transaction_token\)' -and $automaticDiscard -notmatch 'is_current\("automatic",\s*transaction_token\)') -or ($features -notmatch 'Features\.clear_discard_popup\("automatic",\s*transaction_token\)' -and $automaticDiscard -notmatch 'clear_popup\("automatic",\s*transaction_token\)')) {
+if ($operationArbiter -notmatch 'popup_id\s*=\s*nil' -or $features -notmatch 'event_remove_ui_popup' -or $features -notmatch 'active_popups' -or $features -notmatch 'Features\.reconcile_discard_transaction' -or $main -notmatch 'Features\.reconcile_discard_transaction\(\)' -or ($features -notmatch 'discard_transaction_is_current\("automatic",\s*transaction_token\)' -and $automaticDiscard -notmatch 'is_current\("automatic",\s*transaction_token\)') -or $automaticDiscard -notmatch 'clear_popup\("automatic",\s*transaction_token\)') {
 	throw "Discard popup lifecycle reconciliation and token ownership guard were not found."
 }
 
@@ -284,7 +296,7 @@ if ($curioAcquisition -notmatch 'PromiseContainer' -or $curioAcquisition -notmat
 	throw "Read-only Curio requests must be owned/cancelable without tracking purchase POSTs."
 }
 
-if ($features -notmatch 'read_promise\s*=\s*nil' -or $features -notmatch 'track_automatic_read_promise' -or $features -notmatch 'cancel_automatic_read_promise' -or $features -notmatch 'type\(promise\.cancel\)\s*==\s*"function"') {
+if ($features -notmatch 'read_promise\s*=\s*nil' -or $features -notmatch 'function automatic:track_read_promise' -or $features -notmatch 'function automatic:cancel_read_promise' -or $features -notmatch 'type\(promise\.cancel\)\s*==\s*"function"') {
 	throw "Automatic Discard read requests must retain an explicit cancelable handle without owning purchase POSTs."
 }
 
@@ -652,6 +664,11 @@ if (Test-Path -LiteralPath $globalStoreMain -PathType Leaf) {
 
 	if ($globalStoreSource -notmatch 'view\s*=\s*"marks_vendor_view"[\s\S]*?optional_store_service\s*=\s*"get_all_characters_marks_store_custom"' -or $globalStoreSource -notmatch 'StoreService\.get_all_characters_marks_store_custom') {
 		throw "GlobalStore Sire Melk Multi-Operative Supply no longer exposes the expected MarksVendorView service route."
+	}
+
+	# BI wraps this by name to release portrait materials through the grid renderer first.
+	if ($globalStoreSource -notmatch 'callback\(mod,\s*"cb_unset_player_icon"' -or $globalStoreSource -notmatch 'mod\.cb_unset_player_icon\s*=\s*function') {
+		throw "GlobalStore no longer unloads portraits through mod.cb_unset_player_icon; re-check BI's portrait material release."
 	}
 
 	Write-Host "External GlobalStore route verification passed: $globalStoreRoot"

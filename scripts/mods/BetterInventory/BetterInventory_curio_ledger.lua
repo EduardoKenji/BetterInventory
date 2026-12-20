@@ -214,6 +214,61 @@ local function sanitize_pending_reports(source, legacy_report)
 	return result
 end
 
+local PERSISTED_MS_FIELDS = {"next_refresh_at_ms", "last_successful_scan_at_ms", "last_used_at_ms"}
+
+local function ms_string(value)
+	value = tonumber(value)
+
+	return value and string.format("%.0f", value) or nil
+end
+
+local function shallow_copy(source)
+	local copy = {}
+
+	for key, value in pairs(source) do
+		copy[key] = value
+	end
+
+	return copy
+end
+
+-- The engine's settings store does not round-trip millisecond timestamps
+-- (~1.8e12, above 32 bits): user_settings.config keeps ~6 significant digits, so the saved
+-- boundary differed from the written one and every purchase failed closed.
+-- Persist them as exact decimal strings; every reader already tonumber()s them.
+local function persistable_rotation_history(history)
+	local accounts = {}
+
+	for key, entry in pairs(type(history) == "table" and type(history.accounts) == "table" and history.accounts or {}) do
+		if type(entry) == "table" then
+			local copy = shallow_copy(entry)
+
+			for index = 1, #PERSISTED_MS_FIELDS do
+				local field = PERSISTED_MS_FIELDS[index]
+				copy[field] = ms_string(entry[field])
+			end
+
+			local reports = {}
+
+			for index, report in ipairs(type(entry.pending_reports) == "table" and entry.pending_reports or {}) do
+				reports[index] = type(report) == "table" and shallow_copy(report) or report
+
+				if type(report) == "table" then
+					reports[index].created_at_ms = ms_string(report.created_at_ms)
+				end
+			end
+
+			copy.pending_reports = reports
+			accounts[key] = copy
+		end
+	end
+
+	return {
+		schema_version = history and history.schema_version or ROTATION_HISTORY_SCHEMA_VERSION,
+		accounts = accounts,
+	}
+end
+
 local function sanitize_rotation_history(source, now)
 	local result = {
 		schema_version = ROTATION_HISTORY_SCHEMA_VERSION,
@@ -365,23 +420,27 @@ local function persist_rotation_boundary(mod, state, boundary_ms, context)
 		account_count = account_count - 1
 	end
 
-	local success = pcall(mod.set, mod, ROTATION_HISTORY_SETTING_ID, state.rotation_history, false)
+	local persisted = persistable_rotation_history(state.rotation_history)
+	local expected_boundary = persisted.accounts[state.account_key] and persisted.accounts[state.account_key].next_refresh_at_ms
+	local success, save_error = pcall(mod.set, mod, ROTATION_HISTORY_SETTING_ID, persisted, false)
 
 	if success then
 		-- mod:set only marks the setting dirty; DMF flushes on state change or
 		-- unload, so a crash after a purchase would lose the boundary. Save now and
 		-- read back, because DMF logs serialization failures without throwing.
+		-- Only the boundary is compared: other numbers (Curio rolls) are stored lossily.
 		local dmf = get_mod("DMF")
-		local history = state.rotation_history
-		success = pcall(function()
+		success, save_error = pcall(function()
 			dmf.save_unsaved_settings_to_file()
 			local saved = Application.user_setting("mods_settings", mod:get_name(), ROTATION_HISTORY_SETTING_ID)
-			assert(type(saved) == "table" and table.equals(history, saved), "rotation boundary was not saved")
+			local saved_entry = type(saved) == "table" and type(saved.accounts) == "table" and saved.accounts[state.account_key]
+			local saved_boundary = type(saved_entry) == "table" and saved_entry.next_refresh_at_ms
+			assert(expected_boundary and tostring(saved_boundary) == expected_boundary, "rotation boundary read back as " .. tostring(saved_boundary) .. ", expected " .. tostring(expected_boundary))
 		end)
 	end
 
 	if not success then
-		log_info(mod, "Could not persist the Automatic Curio Buyer rotation boundary; session memory remains protective.")
+		log_info(mod, "Could not persist the Automatic Curio Buyer rotation boundary; session memory remains protective: " .. tostring(save_error))
 	end
 
 	return success
@@ -442,6 +501,7 @@ CurioLedger.sanitize_pending_report_item = sanitize_pending_report_item
 CurioLedger.sanitize_pending_report = sanitize_pending_report
 CurioLedger.sanitize_pending_reports = sanitize_pending_reports
 CurioLedger.sanitize_rotation_history = sanitize_rotation_history
+CurioLedger.persistable_rotation_history = persistable_rotation_history
 CurioLedger.ensure_rotation_history = ensure_rotation_history
 CurioLedger.commit_rotation_boundary = commit_rotation_boundary
 CurioLedger.rotation_gate_status = rotation_gate_status

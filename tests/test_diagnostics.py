@@ -52,6 +52,14 @@ def main() -> None:
     assert sampled_snapshot.samples.sample_count == 1
     assert sampled_snapshot.samples.lua_memory_kb > 0
 
+    # Every tenth sample writes one summary line to the log.
+    mod.info = lua.eval("function(self, line, ...) self.logged = string.format(line, ...) end")
+    for _ in range(8):
+        diagnostics.update(mod, 1, curio, features)
+    assert mod.logged is None
+    diagnostics.update(mod, 1, curio, features)
+    assert "promises=4" in mod.logged and "panel_rebuilds=2 pivot_writes=1" in mod.logged, mod.logged
+
     mod.debug_enable_hot_path_diagnostics = False
     diagnostics.configure(mod)
     diagnostics.update(mod, 0, curio, features)

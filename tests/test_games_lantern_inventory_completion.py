@@ -212,11 +212,21 @@ def main() -> None:
             "auto_crafter_change_blessings": True,
             "auto_crafter_change_perks": True,
             "auto_crafter_consecrate_transcendent": True,
+            "auto_crafter_level_mastery_20": True,
             "auto_crafter_upgrade_expertise_500": True,
         }
     })
     prefix_result = to_lua({"character_id": "character-1", "gear_id": "gear-prefix"})
     assert controller._verify_imported_result(controller, prefix_result, melee, 1) is True
+
+    # Runs change perks/blessings only with mastery 20, so without it they are not checked.
+    set_inventory([item("gear-prefix", "mark-exact") | {"perks": [], "traits": []}])
+    verified, reason = controller._verify_imported_result(controller, prefix_result, melee, 1)
+    assert verified is False and "perks" in reason
+    controller["_queue_run_policy"]["values"]["auto_crafter_level_mastery_20"] = False
+    assert controller._verify_imported_result(controller, prefix_result, melee, 1) is True
+    controller["_queue_run_policy"]["values"]["auto_crafter_level_mastery_20"] = True
+    set_inventory([exact])
 
     exact["master_id"] = "mark-sibling"
     set_inventory([exact])
