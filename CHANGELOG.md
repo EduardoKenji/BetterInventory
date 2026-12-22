@@ -1,6 +1,6 @@
 # BetterInventory changelog
 
-## 4.0.0 - Unreleased
+## 4.0.0 - Released on Nexus Mods
 
 Works through the open Nexus reports on 3.9.5. Each fix has a regression test that fails on 3.9.5.
 
