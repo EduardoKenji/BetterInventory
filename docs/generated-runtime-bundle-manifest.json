@@ -11,7 +11,7 @@
     {
       "archive_path": "BetterInventory/info.json",
       "bytes": 254,
-      "sha256": "1bffe5a2aa6f91518704d652e6e6f3ab69e125530012ab68681d49096a233614",
+      "sha256": "9a5debef2b180528d192217f18645a58aaab026a71e2cd90c96de47f15142afd",
       "source_path": "info.json"
     },
     {
@@ -113,7 +113,7 @@
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_data.lua",
       "bytes": 83433,
-      "sha256": "0c3f02c29dc3c43b3103e217dc26f4ddf7a2f85bdf7fa5c9a9e45ff4437c9d1e",
+      "sha256": "b7a634cd1139191fc6e775930084a6ac778dad93237dffbcdf65e3c4528d35ff",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_data.lua"
     },
     {
@@ -190,8 +190,8 @@
     },
     {
       "archive_path": "BetterInventory/scripts/mods/BetterInventory/BetterInventory_feature_sorting.lua",
-      "bytes": 19736,
-      "sha256": "914441909f76bd35d0928f743ce83348fdec80a020474748afc2f60fa84364c0",
+      "bytes": 19732,
+      "sha256": "7997a1c6afe510bff79484cc71caff0889d6a38b61525945fd870650c5d3fcd3",
       "source_path": "scripts/mods/BetterInventory/BetterInventory_feature_sorting.lua"
     },
     {
@@ -573,6 +573,6 @@
       "source_path": "scripts/mods/BetterInventory/auto_crafter/games_lantern/transport_wine.lua"
     }
   ],
-  "runtime_tree_sha256": "b994a7868897045d874f55b4dfa23aebd656a41f83f124f008fea66093f4e5c3",
-  "version": "4.0.1"
+  "runtime_tree_sha256": "627b29219d4ea4b9a55f7b084f96285da90fe0ae0eca0c710c909bf17031ab81",
+  "version": "4.0.2"
 }

@@ -273,8 +273,8 @@ def main():
         assert(order(false, true) == "both,fav,aaa,worn", order(false, true))
         assert(order(false, false) == "aaa,both,fav,worn", order(false, false))
 
-        -- Text Search configures Hadron, Melk and Brunt too. They keep their native
-        -- order and get only the search-rank partition (Nexus audit, 4.0.0).
+        -- Text Search configures Hadron, Melk and Brunt too. They get its rank partition,
+        -- but not the equipped and favorite order (Nexus audit, 4.0.0).
         settings.prioritize_equipped_favorites, settings.prioritize_favorites = nil, nil
         for _, class_name in ipairs({"CraftingMechanicusModifyView", "MarksVendorView", "CreditsGoodsVendorView"}) do
             local view = {__class_name = class_name, _sort_options = {{sort_function = function(left, right) return left.item.gear_id < right.item.gear_id end}}}
@@ -307,6 +307,43 @@ def main():
             assert(sorted_ids() == "worn,aaa,both,fav", class_name .. " " .. sorted_ids())
             -- Search reads its tie-break order elsewhere once a sort was ranked.
             assert(view._better_inventory_search_ranked_sort == true)
+        end
+
+        -- Custom-named Curios sort by the name their card shows at Hadron too
+        -- (Nexus: entropy8at; lost in 4.0.0).
+        for _, class_name in ipairs({"InventoryWeaponsView", "CraftingMechanicusModifyView"}) do
+            for _, direction in ipairs({"asc", "desc"}) do
+                local names = {guardian = "Guardian", reliquary = "Reliquary", aquila = "Aquila"}
+                local items = require("scripts/utilities/items")
+                local native_display_name = items.display_name
+                items.display_name = function(item) return names[item.gear_id] end
+                Sorting.set_item_customization_provider({get = function(_, gear_id) return gear_id == "reliquary" and {name = "Alpha"} or nil end})
+                local view = {__class_name = class_name, _sort_options = {{sort_function = function(left, right)
+                    local a, b = names[left.item.gear_id], names[right.item.gear_id]
+                    if direction == "desc" then return a > b end
+                    return a < b
+                end}}}
+                Sorting.new_comparator_manager({
+                    begin_view_session = function() end,
+                    contracts = {
+                        safe_call = function(callback, ...) return true, callback(...) end,
+                        safe_method = function() return true, false end,
+                    },
+                    is_armoury_sort_view = function() return false end,
+                    is_sortable_view = function() return true end,
+                    name_sort_order = function() return direction end,
+                    perfect_roll_dump_stat_value = function() return nil end,
+                    register_view_session_cleanup = function() end,
+                }).configure(split_mod, view)
+                local layout = {}
+                for _, id in ipairs({"guardian", "reliquary", "aquila"}) do
+                    layout[#layout + 1] = {item = {gear_id = id, item_type = "GADGET"}}
+                end
+                table.sort(layout, view._sort_options[1].sort_function)
+                local sorted = layout[1].item.gear_id .. "," .. layout[2].item.gear_id .. "," .. layout[3].item.gear_id
+                items.display_name = native_display_name
+                assert(sorted == (direction == "asc" and "reliquary,aquila,guardian" or "guardian,aquila,reliquary"), class_name .. " " .. direction .. " " .. sorted)
+            end
         end
     ''')
 

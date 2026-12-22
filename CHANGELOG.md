@@ -1,5 +1,9 @@
 # BetterInventory changelog
 
+## 4.0.2 - Released on Nexus Mods
+
+- **Hadron: sorting by name follows custom item names again** (Nexus report: entropy8at). 4.0.0 stopped Text Search from adding BetterInventory's equipped and favorite order to Hadron, and removed the custom-name order with it, so renamed Curios and weapons were sorted by their original names there. As before 4.0.0, this needs Text Search to be on (the default).
+
 ## 4.0.1 - Released on Nexus Mods
 
 Fixes from a full audit of 4.0.0. Each fix has a regression test that fails without it.

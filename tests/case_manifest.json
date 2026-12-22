@@ -9,7 +9,7 @@
     {"name": "wine_cancel_before_pid_cleans_up", "risk": "medium", "start_line": 1, "end_line": 93}
   ],
   "test_custom_name_sort.py": [
-    {"name": "name_sorts_follow_custom_names", "risk": "medium", "start_line": 1, "end_line": 317}
+    {"name": "name_sorts_follow_custom_names", "risk": "medium", "start_line": 1, "end_line": 354}
   ],
   "test_sort_option_visibility.py": [
     {"name": "direct_visibility_preserves_native_indices_and_scope", "risk": "high", "start_line": 1, "end_line": 123}

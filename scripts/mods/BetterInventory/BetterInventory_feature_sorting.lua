@@ -390,8 +390,8 @@ Sorting.new_comparator_manager = function(dependencies)
 		end
 
 		local session_kind = is_armoury_sort_view(view) and "armoury" or "inventory"
-		-- Search configures Hadron, Melk and Brunt too; there it adds only its rank
-		-- partition, not the Inventory/Armoury equipped, favourite and name ordering.
+		-- Search configures Hadron, Melk and Brunt too. They get its rank partition and
+		-- names sorted as shown, but not the Inventory/Armoury equipped and favourite order.
 		local owns_order = view.__class_name == "InventoryWeaponsView" or session_kind == "armoury"
 		dependencies.begin_view_session(view, session_kind)
 		dependencies.register_view_session_cleanup(view, "sort_options", restore_session_view)
@@ -426,7 +426,7 @@ Sorting.new_comparator_manager = function(dependencies)
 
 			if type(original_sort) == "function" and not option._better_inventory_original_sort then
 				option._better_inventory_original_sort = original_sort
-				local name_order = owns_order and type(dependencies.name_sort_order) == "function" and not Sorting.is_item_sorting_comparator(original_sort) and dependencies.name_sort_order(option) or nil
+				local name_order = type(dependencies.name_sort_order) == "function" and not Sorting.is_item_sorting_comparator(original_sort) and dependencies.name_sort_order(option) or nil
 				local better_inventory_sort = function(left, right)
 					-- Search is the outermost, stable partition. Existing BetterInventory
 					-- priorities and the selected ItemSorting/native comparator remain the
