@@ -63,7 +63,9 @@ def main() -> None:
             rank = function(_, _, entry) return entry and entry.match and 1 or 0 end,
 			matches = function(_, _, entry) return entry and entry.match == true end,
             release = function() return true end,
+            show_all = function() show_all_calls = (show_all_calls or 0) + 1 end,
             release_all = function()
+                assert(show_all_calls, "hidden cards must return before search lets go")
                 release_all_calls = release_all_calls + 1
                 return 3
             end,
@@ -194,7 +196,7 @@ def main() -> None:
                 return "Health", "health"
             end,
             CustomTier = {matches = function() return false end},
-            ItemCustomization = {get = function() return nil end},
+            ItemCustomization = {get = function(_, gear_id) return gear_id == "custom-name" and {name = "Custom"} or nil end},
 			NormalizeGlobalStoreWidgets = function(view, item_grid)
 				global_store_normalizations = global_store_normalizations + 1
 				global_store_last_grid = item_grid
@@ -608,6 +610,32 @@ def main() -> None:
     assert lua.globals().loadout_before_invalidate is False
     assert lua.globals().loadout_after_invalidate is True
     assert lua.globals().old_loadout_after_invalidate is False
+    # Without a preset, an equip counts at once: the saved loadout changes on close.
+    lua.execute(
+        r'''
+        local dependencies = loadout_index.dependencies
+        local item = {gear_id = "just_equipped", slots = {"slot_primary"}}
+        local equipping_view = {equipped_item_in_slot = function() return item end}
+        assert(dependencies.is_loadout(item, {view = equipping_view}) == true)
+        assert(dependencies.is_loadout(item, {view = {equipped_item_in_slot = function() end}}) ~= true)
+
+        -- Search ignores custom names exactly when the cards and sorting do.
+        test_settings.enable_custom_item_name_and_colors = true
+        assert(dependencies.customization_get("custom-name") ~= nil)
+        test_settings.enable_custom_item_name_and_colors = false
+        assert(dependencies.customization_get("custom-name") == nil)
+        test_settings.enable_custom_item_name_and_colors = nil
+
+        -- An empty tab keeps the previous tab's `_grid_layout`; search must not show it.
+        local stale = {{entry_id = "old", item = {gear_id = "old"}}}
+        local empty_view = {_item_grid = {
+            _grid_layout = stale, _visible_grid_layout = {}, _all_grid_alignment_widgets = {{entry_id = "old"}},
+            _widgets_by_entry_id = {old = {widget = {content = {element = stale[1]}}}},
+            update_grid_layout = function() error("the previous tab's cards were shown") end,
+        }}
+        assert(runtime_instance.dependencies.reorder(empty_view, false) == true)
+        '''
+    )
     assert lua.globals().scope_primary == "slot_primary"
     assert lua.globals().scope_curio == "curio"
     assert lua.globals().scope_vendor is None

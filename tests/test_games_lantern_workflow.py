@@ -234,6 +234,21 @@ def main() -> None:
     twin_linked = to_lua({"display_name": "Twin-Linked Heavy Stubber", "sub_display_name": "Achlys Mk I", "master_id": "content/items/weapons/player/ranged/ogryn_heavystubber_p1_m1"})
     heavy_stubber = to_lua({"display_name": "Heavy Stubber", "sub_display_name": "Foe-Rend Mk II", "master_id": "content/items/weapons/player/ranged/ogryn_heavystubber_p2_m2"})
     assert resolver._test.match_score(stubber_build, twin_linked) == 0
+
+    # Site slugs drop apostrophes, straight or typographic.
+    for name in ("Devil's Claw Sword", "Devil\u2019s Claw Sword", "Devil&#39;s Claw Sword"):
+        assert resolver._test.normalize(name) == resolver._test.normalize("devils-claw-sword")
+    # The site labels the horde perk by enemy names, never by the word "horde".
+    horde_traits, horde_reason = resolver._test.resolve_traits(
+        to_lua([{"label": "4-10% Melee Damage (Groaners, Poxwalkers)"}, {"label": "10-25% Damage (Maniacs)"}]),
+        to_lua([
+            {"id": "horde", "trait": "weapon_trait_increase_damage_hordes", "label": "+10% Melee Damage (Groaners, Poxwalkers)", "rarity": 4},
+            {"id": "maniac", "trait": "weapon_trait_melee_common_wield_increased_berserker_damage", "label": "+25% Damage (Maniacs)", "rarity": 4},
+        ]),
+        "perk",
+    )[:2]
+    assert horde_traits is not None, horde_reason
+    assert [horde_traits[1]["id"], horde_traits[2]["id"]] == ["horde", "maniac"]
     assert resolver._test.match_score(stubber_build, heavy_stubber) == 300
     power_sword_build = to_lua({"display_name": "Deimos Mk IV Power Sword", "external_family_slug": "power-sword", "external_mark_slug": "deimos-mk-iv"})
     assert resolver._test.match_score(power_sword_build, to_lua({"display_name": "Mechanicus Power Sword", "master_id": "m"})) == 0

@@ -5610,6 +5610,44 @@ def main() -> None:
         == "+20% Gunners DR"
     )
 
+    # Chinese game text has none of the English terms; the trait id decides instead.
+    # Languages without short labels keep the game's own text.
+    chinese = "\u4f24\u5bb3\u6297\u6027\uff08\u70ae\u624b\uff09+15%"
+    globals_.chinese_description = chinese
+    for language, compacted in (("zh-cn", True), ("de", False)):
+        globals_.game_language = language
+        text = lua.execute(
+            """
+            local previous = Managers
+            Managers = {localization = {language = function() return game_language end}}
+            local value = test_mod:io_dofile("BetterInventory/scripts/mods/BetterInventory/BetterInventory_layout_content").compact_curio_description(
+                test_mod, {id = "gadget_damage_reduction_vs_gunners", description = chinese_description}, "heavy")
+            Managers = previous
+            return value
+            """
+        )
+        assert text == ("+15% Gunners DR" if compacted else chinese), (language, text)
+
+    # The same trait at the same tier is described once while a view is open.
+    description_calls = lua.execute(
+        """
+        local content = test_mod:io_dofile("BetterInventory/scripts/mods/BetterInventory/BetterInventory_layout_content")
+        local native, calls = TestItems.trait_description, 0
+        TestItems.trait_description = function(...) calls = calls + 1 return native(...) end
+        content.clear_runtime_caches()
+        local trait = {id = "gadget_cooldown_reduction"}
+        for _ = 1, 10 do content.trait_description(trait, {id = "gadget_cooldown_reduction", rarity = 4, value = 1}) end
+        local repeated = calls
+        content.trait_description(trait, {id = "gadget_cooldown_reduction", rarity = 3, value = 1})
+        local other_tier = calls
+        content.clear_runtime_caches()
+        content.trait_description(trait, {id = "gadget_cooldown_reduction", rarity = 4, value = 1})
+        TestItems.trait_description = native
+        return repeated, other_tier, calls
+        """
+    )
+    assert description_calls == (1, 2, 3), description_calls
+
     compact_curio_standard, compact_curio_heavy = (
         layout.compact_curio_perk_search_terms(
             mod, "gadget_cooldown_reduction", "+3% Combat Ability Regeneration"
@@ -5727,13 +5765,18 @@ def main() -> None:
     mod.settings.columns = 3
     mod.settings.curio_stat_compression = "heavy"
 
+    # The quality line and the rarity rating share a row, so the rating wins.
     mod.settings.curio_display_profile = "primary"
     mod.settings.show_curio_quality = True
-    quality_blueprint = lua.eval("table.clone")(globals_.raw_test_blueprint)
-    layout.configure_item_blueprint(mod, quality_blueprint, 640)
-    assert blueprint_pass(
-        quality_blueprint, "sub_display_name"
-    ).visibility_function(curio_content)
+    rating_mode_before = mod.settings.curio_rarity_rating_mode
+    for rating_mode, quality_shown in (("off", True), ("full_horizontal", False)):
+        mod.settings.curio_rarity_rating_mode = rating_mode
+        quality_blueprint = lua.eval("table.clone")(globals_.raw_test_blueprint)
+        layout.configure_item_blueprint(mod, quality_blueprint, 640)
+        assert blueprint_pass(
+            quality_blueprint, "sub_display_name"
+        ).visibility_function(curio_content) is quality_shown
+    mod.settings.curio_rarity_rating_mode = rating_mode_before
     mod.settings.show_curio_quality = False
 
     mod.settings.favorite_marker_position = "bottom_left"
@@ -6016,6 +6059,15 @@ def main() -> None:
         settings.curio_display_profile = "title_only"
         local title_only = overview.character_overview_curio_blueprint()
         assert(pass(title_only, "better_inventory_curio_rarity_rating").style.offset[2] > pass(title_only, "display_name").style.offset[2])
+        -- Overview Curios: a long rarity name shrinks or falls back to its stars, and the
+        -- title is left whole for the overview's own two-line fit.
+        local native_text_width = TestText.text_width
+        TestText.text_width = function(_, value, style) return #value * style.font_size end
+        local wide = widget(title_only)
+        title_only.init({_ui_renderer = {}}, wide, {item = {item_type = "GADGET", rarity = 3}, test_display_name = "Guardian Nocturnus (Reliquary)"}, nil, nil, {})
+        TestText.text_width = native_text_width
+        assert(wide.content.better_inventory_curio_rarity_rating == wide.content.better_inventory_rarity_rating_compact)
+        assert(wide.content.better_inventory_name_fit == nil)
         assert(overview.is_visual_setting("character_overview_curio_rarity_rating_mode"))
         assert(overview.is_visual_setting("weapon_rarity_rating_opacity"))
         assert(TestRarityRating.horizontal_rows(test_mod, {character_overview = true}, "weapon") == 0)

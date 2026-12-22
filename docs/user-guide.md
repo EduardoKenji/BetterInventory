@@ -101,6 +101,8 @@ Games Lantern imports preserve all five website stat values when they form a uni
 
 Repeated Games Lantern imports do not append additional builds. The multi-import queue is intentionally deferred until duplicate Ctrl+V delivery, late import completion, repeated identical jobs, aggregate authority, and Psych Ward lifecycle behavior have dedicated coverage; see [the deferred design](deferred-games-lantern-multi-import-queue.md).
 
+Importing needs the game language set to English, because the site names weapons, perks and blessings in English. The Auto Crafter panel is operated with the mouse; it has no controller navigation yet.
+
 Games Lantern sits behind Cloudflare, which rejects curl's default client identity. Both the Windows and Wine/Proton importers send a descriptive `BetterInventory-Darktide-Mod` User-Agent. If imports still fail with `transport_http_status` 403, the site is challenging the request itself; report it rather than editing the transport to impersonate a browser.
 
 ## Validation

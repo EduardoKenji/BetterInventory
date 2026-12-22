@@ -174,6 +174,12 @@ function Queue.new(dependencies)
 		return ok and valid == true
 	end
 
+	function self:belongs_to_current_character()
+		local ok, character_id = safe_call(self._current_character_id)
+
+		return self._character_id == nil or not ok or character_id == nil or character_id == self._character_id
+	end
+
 	local function accept_completed_result(job, payload, source)
 		local gear_id = payload and (payload.gear_id or payload.candidate and (payload.candidate.gear_id or payload.candidate.uuid))
 		local character_id = payload and payload.character_id
@@ -496,7 +502,8 @@ function Queue.new(dependencies)
 		elseif self._state == "waiting_next" then
 			if self._stop_requested then
 				self._state = "stopped"
-			elseif not view_valid() then
+			-- After the last weapon only the final check is left, which needs no Brunt view.
+			elseif not view_valid() and self._jobs[self._current_index] then
 				self._state = "stopped"
 				self._last_error = nil
 				emit("queue_stopped", { index = self._current_index, queue_id = self._queue_id, reason = "brunt_view_closed_at_boundary" })

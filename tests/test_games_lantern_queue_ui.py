@@ -145,6 +145,32 @@ def main() -> None:
     review_queue.jobs[2].stat_fallback = False
     assert instance._queue_confirmation_label(instance, review_queue) == "> CONFIRM TWO-WEAPON CRAFT <"
 
+    review_queue.jobs[1].status = "complete"
+    assert instance._queue_confirmation_label(instance, review_queue) == "> CONFIRM ONE-WEAPON CRAFT <"
+    refused = []
+    instance._games_lantern_paste = lua.eval("function() return false, 'queue_busy' end")
+    instance._notify_import_refused = lua.eval("function(callback) return function(reason) callback(reason) end end")(refused.append)
+    instance._request_games_lantern_paste(instance)
+    assert refused == ["queue_busy"]
+    instance._games_lantern_paste = lua.eval("function() return false end")
+    instance._request_games_lantern_paste(instance)
+    assert refused == ["queue_busy"]
+
+    # Craft starts a manual run once the queue is finished, so the planner must stop
+    # showing the crafted build as its target.
+    finished_queue = lua.eval(
+        """{state = "running", planner_index = 2, jobs = {
+            {display_name = "Sword", status = "complete"},
+            {display_name = "Gun", status = "complete"},
+        }}"""
+    )
+    assert instance._selected_queue_job(instance, finished_queue).display_name == "Gun"
+    assert instance._games_lantern_queue_target(instance, finished_queue) is not None
+    finished_queue.state = "complete"
+    assert instance._selected_queue_job(instance, finished_queue) is None
+    assert instance._selected_queue_job_name(instance, finished_queue) is None
+    assert instance._games_lantern_queue_target(instance, finished_queue) is None
+
 
 if __name__ == "__main__":
     main()

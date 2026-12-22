@@ -222,6 +222,17 @@ def main() -> None:
     )
     assert material_safety.guard_blueprint(mod, blueprint) == 2
     assert material_safety.guard_blueprint(mod, blueprint) == 0
+    # UIWidget copies only the fields it knows, so a card's passes lose the marker.
+    copied_passes = lua.eval(
+        """function(blueprint)
+            local passes = {}
+            for index, pass in ipairs(blueprint.pass_template) do
+                passes[index] = {pass_type = pass.pass_type, value_id = pass.value_id, value = pass.value, change_function = pass.change_function}
+            end
+            return {pass_template = passes}
+        end"""
+    )(blueprint)
+    assert material_safety.guard_blueprint(mod, copied_passes) == 0
 
     # Reused inventory widgets get the same one-time guard, covering native cards
     # when BetterInventory's grid geometry is disabled as well as modified cards.

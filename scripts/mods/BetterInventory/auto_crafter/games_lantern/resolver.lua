@@ -58,6 +58,8 @@ local function normalize(value)
 	result = result:gsub("&amp;", "and")
 	result = result:gsub("&#0?39;", "'")
 	result = result:gsub("&#x27;", "'")
+	-- Site slugs drop apostrophes: "Devil's Claw" is "devils-claw".
+	result = result:gsub("'", ""):gsub("\226\128\153", "")
 	result = result:gsub("(%d+)%s*%-%s*(%d+)", "%2")
 	result = result:gsub("armoured", "armored")
 	result = result:gsub("[^%w]+", " ")
@@ -752,7 +754,7 @@ local function external_perk_family(external)
 		return "damage_elites"
 	elseif string.find(raw, "specialist", 1, true) then
 		return "damage_specials"
-	elseif string.find(raw, "horde", 1, true) then
+	elseif string.find(raw, "horde", 1, true) or string.find(raw, "groaner", 1, true) or string.find(raw, "poxwalker", 1, true) then
 		return "damage_hordes"
 	elseif string.find(raw, "finesse", 1, true) then
 		return "finesse"

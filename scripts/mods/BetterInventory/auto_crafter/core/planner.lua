@@ -18,6 +18,7 @@ local DEFAULTS = {
 	request_mode = "sequential",
 }
 
+local EXPERTISE_MULTIPLIER = 10
 local ESTIMATE_BASE_LEVEL_MIN = 290
 local ESTIMATE_BASE_LEVEL_MAX = 330
 local ESTIMATE_ACQUISITION_DOCKETS_MIN = 100000
@@ -165,9 +166,19 @@ local function expertise_material_quote(snapshot, base_level)
 		return nil, "expertise recipe quote unavailable"
 	end
 
-	for level = base_level + 1, 500 do
-		local bucket = math.floor(level / 10) * 10
-		add_costs(total, start_costs[tostring(math.max(1, bucket))])
+	-- Displayed item level is ten times the recipe's level, and the recipe keys its
+	-- per-level costs by tens: "1", "10" ... "50" (native upgrade_expertise.get_costs).
+	local quoted = base_level >= 500
+
+	for level = math.floor(base_level / EXPERTISE_MULTIPLIER) + 1, 500 / EXPERTISE_MULTIPLIER do
+		local costs = start_costs[tostring(math.max(1, math.floor(level / 10) * 10))]
+
+		quoted = quoted or costs ~= nil
+		add_costs(total, costs)
+	end
+
+	if not quoted then
+		return nil, "expertise recipe quote incomplete"
 	end
 
 	return currency_result(total)
@@ -810,6 +821,8 @@ function Planner.build(snapshot, config)
 
 	-- Only block against the live-recipe minimum. Maximums remain estimates and
 	-- must never reject a run that can complete more cheaply.
+	local other_reasons = #reasons
+
 	if material_estimate and plasteel and material_estimate.plasteel_min and plasteel < material_estimate.plasteel_min then
 		append_reason(reasons, "insufficient plasteel for minimum enabled workflow")
 	end
@@ -842,6 +855,9 @@ function Planner.build(snapshot, config)
 	}
 
 	local preflight = {
+		-- Set when materials are the only blocker: the minimum assumes a fresh weapon, so
+		-- an owned one may still be affordable (Planner.owned_weapon_shortage).
+		material_shortage = other_reasons == 0 and reasons[1] or nil,
 		ok = #reasons == 0,
 		reasons = reasons,
 	}
@@ -898,6 +914,36 @@ function Planner.build(snapshot, config)
 		estimate = estimate,
 		wallet = wallet,
 	}
+end
+
+-- Materials an owned weapon still needs at least, compared with the wallet. Unknown
+-- recipe costs do not block, as in Planner.build.
+function Planner.owned_weapon_shortage(snapshot, config, weapon)
+	local normalized = normalize_config(config)
+	local level = tonumber(weapon.expertise_level) or ESTIMATE_BASE_LEVEL_MIN
+	local needed = { diamantine = 0, plasteel = 0 }
+	local mastery = mastery_fodder_estimate(snapshot, normalized, normalized.target_offer)
+	local quotes = {
+		normalized.consecrate_transcendent and rarity_material_quote(snapshot, weapon, ESTIMATE_BASE_LEVEL_MIN, 5) or false,
+		normalized.upgrade_expertise_500 and expertise_material_quote(snapshot, level) or false,
+		mastery and { diamantine = mastery.diamantine_min, plasteel = mastery.plasteel_min } or false,
+	}
+
+	for _, quote in ipairs(quotes) do
+		for currency in pairs(needed) do
+			needed[currency] = needed[currency] + (quote and quote[currency] or 0)
+		end
+	end
+
+	for _, currency in ipairs({ "plasteel", "diamantine" }) do
+		local owned = currency_amount(snapshot, currency)
+
+		if owned and owned < needed[currency] then
+			return "insufficient " .. currency .. " to finish the owned weapon"
+		end
+	end
+
+	return nil
 end
 
 Planner.DEFAULTS = DEFAULTS

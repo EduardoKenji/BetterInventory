@@ -212,10 +212,9 @@ Lifecycle.adopt_managed_grid = function(view)
 	local item_grid = view._item_grid
 	local previous_generation = item_grid and item_grid._better_inventory_card_runtime_generation
 
-	if not item_grid or previous_generation == generation or item_grid._better_inventory_card_rebuild_pending == generation then
-		return false
-	end
-	if previous_generation == nil and (type(item_grid._grid_layout) ~= "table" or next(item_grid._grid_layout) == nil) then
+	-- Without a generation the cards are Darktide's own (the grid is off for this tab);
+	-- presenting them again would build every card twice and reset the selection.
+	if not item_grid or previous_generation == nil or previous_generation == generation or item_grid._better_inventory_card_rebuild_pending == generation then
 		return false
 	end
 

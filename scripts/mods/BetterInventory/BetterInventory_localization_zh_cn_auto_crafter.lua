@@ -34,6 +34,8 @@ return {
 	auto_crafter_first_weapon_accepted = "已购买第一把武器作为制作基础：%%s",
 	auto_crafter_hud_searching_target = "正在布伦特军械库中搜索符合目标属性的武器",
 	auto_crafter_hud_buying_first_weapon = "正在购买布伦特军械库的第一把武器作为制作基础",
+	auto_crafter_import_already_current = "此 Games Lantern 配装已在队列中。",
+	auto_crafter_import_english_only = "Games Lantern 使用英文的武器和专长名称，因此导入时需要将游戏语言设为英文。",
 	auto_crafter_import_store_changed = "导入此配装后，布伦特军械库已发生变化。请先清空队列，再重新粘贴配装以刷新武器商品。",
 	auto_crafter_queue_job_skipped = "已跳过%%s武器（%%s）：你已拥有同系列且完美制作的武器（%%s）。如需其他标记，请切换其标记。",
 	auto_crafter_stop_selected_weapon_changed = "制作已停止：布伦特军械库中选择了其他武器。运行期间请保持选中正在制作的武器。",

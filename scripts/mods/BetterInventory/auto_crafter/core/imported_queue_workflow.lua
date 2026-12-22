@@ -231,8 +231,10 @@ function ImportedQueueWorkflow.install(self, services)
 		end
 
 		self:_refresh_plan("games_lantern_boundary_preflight")
-		if not self._plan or not self._plan.preflight or self._plan.preflight.ok ~= true then
-			return false, self._plan and self._plan.preflight and self._plan.preflight.summary or "queue job preflight unavailable"
+		local preflight = self._plan and self._plan.preflight
+
+		if not preflight or preflight.ok ~= true and not preflight.material_shortage then
+			return false, preflight and preflight.summary or "queue job preflight unavailable"
 		end
 
 		-- Imported IDs are advisory. Bind the job to the selected live mark's
@@ -249,6 +251,22 @@ function ImportedQueueWorkflow.install(self, services)
 			})
 
 			return completed
+		end
+
+		-- A finished weapon needs no materials, so check them only after the skip above.
+		local blocker = self:_start_blocker(self._plan, {
+			acquisition_mode = "target_search",
+			catalog = job.catalog,
+			custom_stat_targets = job.custom_stats_enabled and job.custom_stat_targets or nil,
+			dump_comparison = job.dump_comparison,
+			dump_stat = imported_dump_stat(job),
+			dump_stat_identity = job.dump_stat_identity,
+			target_dump = job.dump_target,
+			target_offer = job.offer,
+		})
+
+		if blocker then
+			return false, blocker
 		end
 
 		return true

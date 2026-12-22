@@ -595,14 +595,17 @@ function mod.update(dt)
 	if type(ItemCustomization.needs_update) ~= "function" or ItemCustomization.needs_update() then
 		ItemCustomization.update_runtime(mod, dt)
 	end
-	if type(EquipmentPersistence.has_pending) ~= "function" or EquipmentPersistence.has_pending() then
+	local equips_pending = type(EquipmentPersistence.has_pending) ~= "function" or EquipmentPersistence.has_pending()
+
+	if equips_pending then
 		EquipmentPersistence.update(mod, dt)
 	end
 	if Features.discard_owner() then
 		Features.reconcile_discard_transaction()
 	end
 	if Features.morningstar_auto_discard_needs_update(mod) then
-		Features.update_morningstar_auto_discard(mod, dt, auto_crafter_busy)
+		-- Equips still being saved are not in the loadout the discard scan reads.
+		Features.update_morningstar_auto_discard(mod, dt, auto_crafter_busy or equips_pending)
 	end
 	if CurioAcquisition.needs_update(mod) then
 		CurioAcquisition.update(mod, dt, Features.morningstar_auto_discard_is_busy(mod) or auto_crafter_busy)
@@ -817,6 +820,15 @@ if ensure_class_method(InventoryWeaponsView, "cb_on_favorite_pressed") then
 
 		if mod:get("prioritize_favorites") ~= false then
 			Features.request_inventory_resort(view)
+		end
+	end)
+end
+
+-- Entreat Hadron has its own favorite button.
+if ensure_class_method(CraftingMechanicusModifyView, "cb_on_favorite_pressed") then
+	mod:hook_safe(CraftingMechanicusModifyView, "cb_on_favorite_pressed", function(view)
+		if type(Features.search_invalidate_all) == "function" then
+			Features.search_invalidate_all(view)
 		end
 	end)
 end
@@ -1081,6 +1093,10 @@ local function present_additional_grid(func, view, layout, on_present_callback, 
 	if setting_id == "enable_melk_limited_grid" then
 		active_configuration.melk_limited = true
 	end
+	-- Melk lists weapons and Curios together, so neither kind may suppress the other's passes.
+	if setting_id == "enable_melk_limited_grid" or setting_id == "enable_melk_multi_operative_grid" then
+		active_configuration.mixed_item_grid = true
+	end
 
 	if Layout.store_slot_kind then
 		-- Vendor cards honor category widths and their column cap.
@@ -1168,7 +1184,9 @@ end
 -- vendor view's renderer, but the grid's renderer owns it; the leaked material keeps the
 -- portrait atlas alive and Darktide 1.14 crashes when the atlas is destroyed 1 s later.
 -- GlobalStore resolves the callback by name at call time, so wrapping it covers every unload.
-local global_store_card_grids = setmetatable({}, { __mode = "k" })
+-- Weak values too: a grid references its own widgets, and LuaJIT never collects a weak-key
+-- entry whose value reaches the key, which kept every closed GlobalStore view in memory.
+local global_store_card_grids = setmetatable({}, { __mode = "kv" })
 local global_store_unset_hooked = false
 
 local function hook_global_store_portrait_unset()

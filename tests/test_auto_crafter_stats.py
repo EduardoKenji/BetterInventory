@@ -798,9 +798,10 @@ def main() -> None:
     expertise_costs = lua.table_from(
         {
             str(bucket): lua.table_from(
-                [lua.table_from({"type": "plasteel", "amount": 1})]
+                [lua.table_from({"type": "plasteel", "amount": 10})]
             )
-            for bucket in range(290, 501, 10)
+            # Darktide keys these by displayed level / 10, in tens.
+            for bucket in (1, 10, 20, 30, 40, 50)
         }
     )
     snapshot.crafting_costs = lua.table_from(
@@ -827,6 +828,11 @@ def main() -> None:
     assert material_plan.estimate.diamantine_max == 8
     assert material_plan.estimate.phases.consecrate.plasteel_min == 40
     assert material_plan.estimate.phases.expertise.plasteel_min == 170
+    assert material_plan.estimate.phases.expertise.plasteel_max == 210
+    # Unreadable cost buckets are unknown, not free.
+    snapshot.crafting_costs.weapon.addExpertise.startCost = lua.table_from({"290": lua.table_from([])})
+    assert plan("penetration").estimate.phases.expertise is None
+    snapshot.crafting_costs.weapon.addExpertise.startCost = expertise_costs
 
     # Live recipe minimums are hard preflight bounds; absent wallet currencies
     # remain unknown rather than being treated as zero.
@@ -835,6 +841,22 @@ def main() -> None:
     low_material_plan = plan("penetration")
     assert low_material_plan.preflight.ok is False
     assert "insufficient plasteel" in low_material_plan.preflight.summary
+    # The minimum assumes a fresh weapon; an owned one needs only what is left.
+    assert "insufficient plasteel" in low_material_plan.preflight.material_shortage
+    owned_config = lua.table_from({"target_offer": offer, "level_mastery_20": False})
+    for rarity, level, plasteel, diamantine, short_of in (
+        (5, 500, 0, 0, None),
+        (5, 490, 10, 0, None),
+        (5, 490, 9, 0, "plasteel"),
+        (4, 500, 10, 2, None),
+        (4, 500, 10, 1, "diamantine"),
+    ):
+        snapshot.wallets.currencies["plasteel"] = lua.table_from({"amount": plasteel})
+        snapshot.wallets.currencies["diamantine"] = lua.table_from({"amount": diamantine})
+        shortage = planner.owned_weapon_shortage(
+            snapshot, owned_config, lua.table_from({"rarity": rarity, "expertise_level": level})
+        )
+        assert (shortage is None) if short_of is None else (short_of in shortage), (rarity, level, shortage)
     snapshot.wallets.currencies["plasteel"] = None
     snapshot.wallets.currencies["diamantine"] = None
 

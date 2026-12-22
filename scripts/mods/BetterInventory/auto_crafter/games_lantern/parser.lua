@@ -160,12 +160,9 @@ local function parse_weapon_block(block)
 	}
 end
 
-local function page_field(html, pattern, max_bytes)
-	return bounded_label(html:match(pattern), max_bytes)
-end
-
 local function canonical_build_uuid(html)
-	for tag in html:gmatch("<link[^>]+>") do
+	-- Link tags have no "<" inside; excluding it keeps the scan linear on broken pages.
+	for tag in html:gmatch("<link[^<>]+>") do
 		if string.lower(tag):find("canonical", 1, true) then
 			local href = tag:match('href=["\']([^"\']+)["\']')
 			local uuid = href and href:match("darktide%.gameslantern%.com/builds/(%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x)")
@@ -269,8 +266,6 @@ function Parser.parse(html)
 	return {
 		parser_contract_version = Parser.CONTRACT_VERSION,
 		source_uuid = canonical_build_uuid(html),
-		source_title = page_field(html, '<title[^>]*>(.-)</title>', 240),
-		source_author = page_field(html, 'By%s*</[^>]+>%s*([^<]+)', 120),
 		source_archetype = unique_archetype(html),
 		weapons = weapons,
 		curios = {},

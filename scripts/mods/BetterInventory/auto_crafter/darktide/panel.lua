@@ -491,6 +491,7 @@ function Panel.new(dependencies)
 		_games_lantern_update_queue_custom_stat = dependencies.games_lantern_update_queue_custom_stat,
 		_games_lantern_update_queue_trait = dependencies.games_lantern_update_queue_trait,
 		_notify_blocked = dependencies.notify_blocked,
+		_notify_import_refused = dependencies.notify_import_refused,
 		_get_games_lantern_cost_authority = dependencies.games_lantern_cost_authority,
 		_start_games_lantern_queue = dependencies.start_games_lantern_queue,
 		_queue_craft_armed = false,
@@ -911,9 +912,11 @@ function Panel.new(dependencies)
 		return table.concat(parts, "|")
 	end
 
+	-- Craft ignores a finished queue and starts a manual run, so the planner must then
+	-- show the manual settings, not the build that was already crafted.
 	function self:_selected_queue_job(queue)
 		queue = queue or self:_games_lantern_queue()
-		if type(queue) ~= "table" or type(queue.jobs) ~= "table" then return nil end
+		if type(queue) ~= "table" or type(queue.jobs) ~= "table" or queue.state == "complete" then return nil end
 
 		return queue.jobs[tonumber(queue.planner_index) or 1]
 	end
@@ -1028,7 +1031,7 @@ function Panel.new(dependencies)
 	end
 
 	function self:_games_lantern_queue_target(queue)
-		if type(queue) ~= "table" or type(queue.jobs) ~= "table" or #queue.jobs < 1 or #queue.jobs > 2 then
+		if type(queue) ~= "table" or type(queue.jobs) ~= "table" or queue.state == "complete" or #queue.jobs < 1 or #queue.jobs > 2 then
 			return nil
 		end
 
@@ -1061,12 +1064,18 @@ function Panel.new(dependencies)
 	end
 
 	function self:_queue_confirmation_label(queue)
+		local pending_jobs = 0
+
 		for _, job in ipairs(queue.jobs or {}) do
-			if job.stat_fallback then
-				return localize("auto_crafter_confirm_fallback_stats")
+			if job.status ~= "complete" then
+				pending_jobs = pending_jobs + 1
+
+				if job.stat_fallback then
+					return localize("auto_crafter_confirm_fallback_stats")
+				end
 			end
 		end
-		return queue.job_count == 1 and "> CONFIRM ONE-WEAPON CRAFT <" or "> CONFIRM TWO-WEAPON CRAFT <"
+		return pending_jobs == 1 and "> CONFIRM ONE-WEAPON CRAFT <" or "> CONFIRM TWO-WEAPON CRAFT <"
 	end
 
 	function self:_request_games_lantern_paste()
@@ -1078,6 +1087,11 @@ function Panel.new(dependencies)
 
 		if not ok then
 			log("error", "Games Lantern paste failed: " .. tostring(pasted))
+		end
+
+		-- A refusal carries a reason; an import that started and failed reports itself.
+		if ok and reason ~= nil and type(self._notify_import_refused) == "function" then
+			pcall(self._notify_import_refused, reason)
 		end
 
 		return ok and pasted == true, ok and reason or pasted
@@ -1704,6 +1718,13 @@ function Panel.new(dependencies)
 		return selected == true
 	end
 
+	local function inventory_detail(snapshot)
+		local store = snapshot and snapshot.store
+		local gear = snapshot and snapshot.gear
+
+		return string.format("%s: %s  |  %s: %s", localize("auto_crafter_panel_offers"), value_text(store and store.offer_count, "?"), localize("auto_crafter_panel_gear"), value_text(gear and gear.item_count, "?"))
+	end
+
 	function self:_entries(snapshot)
 		local store = snapshot and snapshot.store or {}
 		local _, selected_weapon = self:_selected_offers(snapshot)
@@ -1723,7 +1744,17 @@ function Panel.new(dependencies)
 					widget.content.detail = phase_text(self._phase or value_text(self._controller_state and self._controller_state.phase, "idle"))
 				end,
 			}),
-			self:_entry(localize("auto_crafter_panel_inventory"), string.format("%s: %s  |  %s: %s", localize("auto_crafter_panel_offers"), value_text(store.offer_count, "?"), localize("auto_crafter_panel_gear"), value_text(snapshot and snapshot.gear and snapshot.gear.item_count, "?"))),
+			self:_entry(localize("auto_crafter_panel_inventory"), inventory_detail(snapshot), {
+				refresh = function(widget)
+					local current = self._snapshot
+					local gear_count = current and current.gear and current.gear.item_count
+
+					if widget.content.better_inventory_gear_count ~= gear_count then
+						widget.content.better_inventory_gear_count = gear_count
+						widget.content.detail = inventory_detail(current)
+					end
+				end,
+			}),
 			self:_entry(localize("auto_crafter_panel_target"), queue_target or selected, {
 				refresh = function(widget)
 					local current_queue_target = self:_games_lantern_queue_target(self:_games_lantern_queue())
@@ -1841,7 +1872,7 @@ function Panel.new(dependencies)
 					self:_request_games_lantern_paste()
 				end,
 			}))
-			if queue_owned and type(self._games_lantern_clear) == "function" then
+			if (queue_owned or type(queue_jobs) == "table" and #queue_jobs > 0) and type(self._games_lantern_clear) == "function" then
 				table.insert(entries, #entries, self:_entry("Clear Queue", "", {
 					enabled = true,
 					selectable = true,
@@ -2395,10 +2426,16 @@ function Panel.new(dependencies)
 		return present_ok
 	end
 
+	-- Every purchase reports the same phase, and the status row refreshes itself.
 	function self:set_phase(phase, snapshot)
+		local changed = snapshot ~= nil or phase ~= nil and phase ~= self._phase
+
 		self._phase = phase or self._phase
 		self._snapshot = snapshot or self._snapshot
-		self:_queue_layout(1)
+
+		if changed then
+			self:_queue_layout(1)
+		end
 
 		return true
 	end
@@ -2443,7 +2480,7 @@ function Panel.new(dependencies)
 		local _, selected = self:_selected_offers(snapshot)
 		local parts = {
 			tostring(self._plan ~= nil), tostring(catalog), tostring(catalog and catalog.available), tostring(snapshot.store and snapshot.store.offer_count),
-			tostring(snapshot.gear and snapshot.gear.item_count), tostring(selected), self:_manual_queue_detail(plan), self:_planner_fallback_text(),
+			tostring(selected), self:_manual_queue_detail(plan), self:_planner_fallback_text(),
 		}
 		for _, setting_id in ipairs(LAYOUT_SETTINGS) do
 			parts[#parts + 1] = tostring(self:_setting(setting_id))

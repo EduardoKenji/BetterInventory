@@ -9,8 +9,7 @@ large inventories easier to use, with optional purchasing and crafting tools.
 [Download on Nexus Mods](https://www.nexusmods.com/warhammer40kdarktide/mods/1144)
 · [User guide](docs/user-guide.md) · [Changelog](CHANGELOG.md)
 
-> Development version: **v4.0.0**. The changelog marks this version unreleased;
-> live-game acceptance for the recent automation and audit fixes remains pending.
+> Development version: **v4.0.1**, the latest release on Nexus Mods.
 > See the [Darktide 1.14.0 compatibility audit](docs/v3.9.0-darktide-1.14.0-audit.md),
 > [Darktide 1.13.4 compatibility audit](docs/v3.8.0-darktide-1.13.4-audit.md),
 > [release audit](docs/v3.7.3-release-audit.md) and

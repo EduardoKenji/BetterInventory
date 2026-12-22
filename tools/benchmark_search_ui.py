@@ -2,7 +2,7 @@ import json
 import sys
 from pathlib import Path
 
-from lupa import LuaRuntime
+from lupa.luajit21 import LuaRuntime  # the game's engine
 
 
 ROOT = Path(__file__).resolve().parents[1]

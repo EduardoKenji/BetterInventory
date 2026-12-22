@@ -1990,7 +1990,9 @@ function Controller.new(dependencies)
 			return false
 		end
 
-		if not plan.preflight or plan.preflight.ok ~= true then
+		local material_shortage = plan.preflight and plan.preflight.material_shortage
+
+		if not plan.preflight or plan.preflight.ok ~= true and not material_shortage then
 			operation_report("mutation_blocked", {
 				reason = plan.preflight and plan.preflight.summary or "purchase preflight unavailable",
 			})
@@ -2017,28 +2019,11 @@ function Controller.new(dependencies)
 			return false
 		end
 
-		local acquired, ownership_error = acquire_account_operation()
-		if not acquired then
-			operation_report("mutation_blocked", {
-				reason = ownership_error or "another account operation is active",
-			})
-
-			return false
-		end
-
-		self._generation = self._generation + 1
-		self._run_character_id = character_id
-		self._observed_character_id = character_id
-		self._run_elapsed = 0
-		self._run_started_at = clock_now()
-		self._operation_timings = {}
-		self._last_progress_elapsed = 0
-		self._failure_at = nil
 		-- This session's unfinished result stays resumable (see _find_inventory_base).
 		-- Not keyed on _phase: a later probe or catalog refresh moves it off "phase4_complete".
 		local previous_result = self._search and not self._search.completed and self._search.result
 		self._resume_gear_id = previous_result and previous_result.gear_id or nil
-		self._search = {
+		local search = {
 			acquisition_mode = acquisition_mode,
 			cap_by_dockets = setting("auto_crafter_cap_by_dockets", true) == true,
 			catalog = imported_job and imported_job.catalog or self._catalog,
@@ -2049,7 +2034,6 @@ function Controller.new(dependencies)
 			dump_stat_identity = copy_stat_identity(plan.dump_stat_identity),
 			dump_comparison = normalize_dump_comparison(plan.dump_comparison),
 			favorite_result = setting("auto_crafter_favorite_result", true) == true,
-			generation = self._generation,
 			cap_by_max_purchases = setting("auto_crafter_cap_by_max_purchases", false) == true,
 			max_purchases = tonumber(setting("auto_crafter_max_purchases", 100)) or 0,
 			purchases = 0,
@@ -2061,6 +2045,39 @@ function Controller.new(dependencies)
 			raw_offer = raw_offer,
 			start_wallet = wallet_values(self._snapshot),
 		}
+		local blocker = self:_start_blocker(plan, search)
+
+		if blocker then
+			operation_report("mutation_blocked", {
+				reason = blocker,
+			})
+
+			return false
+		end
+
+		local acquired, ownership_error = acquire_account_operation()
+		if not acquired then
+			operation_report("mutation_blocked", {
+				reason = ownership_error or "another account operation is active",
+			})
+
+			return false
+		end
+
+		-- The new generation makes a probe in flight inert, but its flag would stay set
+		-- and report a timeout over the healthy run.
+		cancel_probe()
+		self._probe_scheduled = false
+		self._generation = self._generation + 1
+		self._run_character_id = character_id
+		self._observed_character_id = character_id
+		self._run_elapsed = 0
+		self._run_started_at = clock_now()
+		self._operation_timings = {}
+		self._last_progress_elapsed = 0
+		self._failure_at = nil
+		search.generation = self._generation
+		self._search = search
 		self._run_imported_job = imported_job
 		-- Drop the previous run's terminal state so the HUD cannot replay it.
 		self._phase4 = nil
@@ -2098,6 +2115,9 @@ function Controller.new(dependencies)
 
 				if inventory_base then
 					self:_accept_exact_candidate(self._generation, inventory_base, "inventory")
+				elseif material_shortage then
+					-- Only the owned weapon was affordable, and it is gone.
+					self:_operation_failed(self._generation, material_shortage)
 				else
 					self:_purchase_search_step(self._generation)
 				end
@@ -2571,6 +2591,8 @@ function Controller.new(dependencies)
 	end
 
 	function self:on_context_exit(reason)
+		local run_active = run_is_active() == true
+
 		if self._operation_inflight or (self._auxiliary_inflight_count or 0) > 0 then
 			self._operation_quarantined = true
 			self._reconciliation_required = true
@@ -2586,6 +2608,7 @@ function Controller.new(dependencies)
 		self._run_character_id = nil
 		report("context_exit", {
 			reason = reason or "game_state_exit",
+			run_active = run_active,
 		})
 		release_if_settled()
 	end

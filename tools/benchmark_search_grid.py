@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from lupa import LuaRuntime
+from lupa.luajit21 import LuaRuntime  # the game's engine
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +60,7 @@ def main() -> None:
     result = lua.execute(
         r'''
         local facade = {
+            _discard_policy = {equipped_gear_ids = function() return {} end, is_perfect_roll_weapon = function() return false end},
             begin_view_session = function() end,
             register_view_session_cleanup = function() end,
         }

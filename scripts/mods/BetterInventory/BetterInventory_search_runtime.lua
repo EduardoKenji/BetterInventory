@@ -488,7 +488,7 @@ SearchRuntime.native_filter = function(runtime, view, entry, native_result)
 
 	local state = state_for(runtime, view, false)
 
-	if not query_is_active(state) or state.results_ready ~= true or mode(runtime) ~= "hide" then
+	if not query_is_active(state) or state.results_ready ~= true or state.present_unfiltered or mode(runtime) ~= "hide" then
 		return true
 	end
 
@@ -678,9 +678,22 @@ SearchRuntime.update = function(runtime, view, now)
 			return false
 		end
 
+		-- Hide mode: present every card once and hide in place on the next update.
+		-- Presenting only the matches would rebuild the cards for each later query.
+		local present_unfiltered = current_mode == "hide" and view._better_inventory_search_filtered_present == true
+
 		state.reuse_next_capture_results = true
+		state.present_unfiltered = present_unfiltered
 		ok = safe_call(runtime.dependencies.present, view, arguments[3], arguments[2], arguments[1])
 		state.reuse_next_capture_results = nil
+		state.present_unfiltered = nil
+
+		if ok and present_unfiltered and not view._better_inventory_search_filtered_present then
+			state.pending_present_at = now
+			view._better_inventory_search_needs_update = true
+
+			return true
+		end
 	end
 
 	if ok == nil then
@@ -708,16 +721,22 @@ SearchRuntime.invalidate = function(runtime, view, value, now)
 	return SearchRuntime.refresh(runtime, view, now)
 end
 
-SearchRuntime.invalidate_all = function(runtime, view, now)
+-- `keep_records`: each record is checked against its item's fingerprint, which covers
+-- names, favorites, equips and loadouts. Rebuilding all of them took 40 ms per equip
+-- with 1,000 items. Only changes outside the fingerprint (custom tier) need a rebuild.
+SearchRuntime.invalidate_all = function(runtime, view, now, keep_records)
 	local state = state_for(runtime, view, false)
 
 	if not state then
 		return false
 	end
 
-	safe_call(runtime.dependencies.invalidate_all, state.index, view)
-	state.warm_layout = nil
-	state.warmed_layout = nil
+	safe_call(runtime.dependencies.invalidate_all, state.index, view, keep_records == true)
+
+	if keep_records ~= true then
+		state.warm_layout = nil
+		state.warmed_layout = nil
+	end
 
 	return SearchRuntime.refresh(runtime, view, now)
 end
@@ -764,6 +783,26 @@ end
 
 SearchRuntime.clear_memory = function(runtime)
 	runtime.memory = {}
+end
+
+-- Bring back the cards a Hide query left out, before search lets go of the view.
+SearchRuntime.show_all = function(runtime)
+	for view, state in pairs(runtime.states) do
+		if query_is_active(state) then
+			local arguments = state.last_present_arguments
+			local reordered = false
+
+			state.query = ""
+			state.compiled = nil
+
+			if not view._better_inventory_search_filtered_present then
+				reordered = safe_call(runtime.dependencies.reorder, view, false, true) == true
+			end
+			if not reordered and arguments then
+				safe_call(runtime.dependencies.present, view, arguments[3], arguments[2], arguments[1])
+			end
+		end
+	end
 end
 
 SearchRuntime.release_all = function(runtime)

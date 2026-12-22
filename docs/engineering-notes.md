@@ -60,6 +60,33 @@ subclass table when the subclass is defined (`for k, v in pairs(super)`).
   `tests/coverage_policy.json` `declarative_modules`, `docs/runtime-module-ownership.json`
   and `tests/branch_matrix.json`. Missing a loader shows up as "zh-CN missing" asserts.
 
+### LuaJIT, with the JIT off
+
+`scripts/boot_init.lua` calls `jit.off()`, so measure with it off. LuaJIT follows Lua 5.1:
+
+- A weak-key table keeps an entry alive when its value reaches the key. A grid references its own
+  widgets, so `weak[widget] = grid` with `__mode = "k"` never let a view go; use `"kv"`. Newer Lua
+  versions collect it, which is why the tests now run on LuaJIT (see "Tests" below).
+- Reading any missing field of a destroyed Darktide object raises (`foundation/utilities/class.lua`).
+  Test `rawget(view, "__deleted")` before using a view kept by a popup, promise or closure.
+
+### Native calls that end the session
+
+`ProfilesService.fetch_all_profiles`, `fetch_profile` and `new_character_to_profile` report a failed
+read as a `BackendError` of level `error`. `StateGameplay` and `StateMainMenu` then go to `StateError`
+and log out, before a caller's `catch` runs. Background work reads `backend.interfaces.*` directly.
+
+### Popups outlive views
+
+`event_show_ui_popup` belongs to a constant element. A mission vote or launch closes all views and
+leaves the popup, whose buttons still work. Keep the id from the event's callback and trigger
+`event_remove_ui_popup` when the view closes.
+
+### Expertise costs
+
+`crafting_costs().weapon.addExpertise.startCost` is keyed by displayed item level / 10, in tens
+("1", "10" ... "50"), one cost per ten displayed levels (`upgrade_expertise.get_costs`).
+
 ### ViewElementGrid
 
 `select_grid_index` and `select_first_index` index `self._grid` with no nil
@@ -242,12 +269,11 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
 - **Dead code:** `python tools/dead_locals.py scripts/mods/BetterInventory`
   uses the Lua AST. The test harness can't reach locals, so a local referenced
   only at its declaration is dead.
-- **`io_dofile` copies:** DMF `io_dofile` does not cache, so a module loaded
-  by several importers exists once per importer (`layout_content` is loaded by
-  Layout, Cards, Geometry and Blueprints). Module-level caches must live on the
-  mod object (`mod._better_inventory_layout_content_caches`), or clear and
-  invalidate calls only reach one copy. Test harnesses return one shared
-  instance, so test with a second `lua.execute` of the module.
+- **`io_dofile` copies:** DMF `io_dofile` does not cache. Since 4.0.1 the top of
+  `BetterInventory.lua` wraps it, so every module runs once per load and all
+  importers share that instance (before, `layout_content` existed nine times).
+  The localization shards load outside the wrapper. Do not return a table that an
+  importer then changes for its own use: every other importer sees the change.
 - **Stale per-pass flags:** a flag read by a later code path must be scoped to
   the pass that set it (for example `state.started and state.pass_dispatched`
   in the Curio Buyer deferral). Otherwise a deferral before the next scan can
@@ -269,7 +295,9 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
 - **Release:** `tools/package_release.ps1 -OutputPath BetterInventory-<ver>.zip`.
 - **Branches:** one branch per release (`v3.x.y`), fast-forwarded into `main`.
   The remote has only `main`.
-- **Tests:** `PYTHONPATH=tests python tests/run_tests.py --timeout-seconds 600`,
+- **Tests:** each test runs on LuaJIT, the game's engine. With `--coverage-output` it must also pass
+  on lupa's default Lua, where the coverage floors were measured (LuaJIT reports fewer line events).
+  `PYTHONPATH=tests python tests/run_tests.py --timeout-seconds 600`,
   then `tests/verify.ps1 -DarktideSourcePath ../../Darktide-Source-Code`.
   Optionally add `-DmfSourcePath ../../mods/dmf`.
 
@@ -376,6 +404,16 @@ mark itself missing it means stat resolution is broken, so the run fails fast.
 - **Everything else:** gameplay or HUD only, no overlap.
 
 ## Open, deferred findings
+
+From the 4.0.0 audit (2026-12-21), left open:
+- Read in the source only, needs a live check: Enter may open the chat while the search field is
+  focused; the optional search focus key may be typed into the field; other mods' keybinds still
+  fire while the hex colour field is edited.
+- The Auto Crafter panel has no controller navigation.
+- `backend.lua` rebuilds gear fingerprints after every purchase (about 10 ms with 1,000 items).
+  Comparing raw entries is faster, but the raw gear is edited in place, so it needs its own copy.
+- Curio cards carry 12 passes that only weapons use, and the reverse 5 (about 9 MB per 500 Curios).
+
 
 See "Deferred, with rationale" in `docs/v3.8.0-darktide-1.13.4-audit.md`.
 Re-verify those before building on them.

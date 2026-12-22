@@ -397,8 +397,15 @@ def test_reselects_after_brunt_selection_moves() -> None:
         return h
         """
     )
+    harness.character = "character-1"
+    harness.deps.current_character_id = lua.eval("function(h) return function() return h.character end end")(harness)
     queue = queue_module.new(harness.deps)
+    assert queue.belongs_to_current_character(queue) is True
     assert queue.install(queue, harness.build) is True
+    assert queue.belongs_to_current_character(queue) is True
+    harness.character = "character-2"
+    assert queue.belongs_to_current_character(queue) is False
+    harness.character = "character-1"
     assert queue.start(queue) is True and queue.state(queue) == "running"
     assert queue.on_event(queue, "operation_failed", lua.table_from({"error": "boom"})) is True
     assert queue.state(queue) == "failed"
@@ -406,6 +413,23 @@ def test_reselects_after_brunt_selection_moves() -> None:
     harness.brunt = "other"
     assert queue.start(queue) is True
     assert queue.state(queue) == "running" and harness.selections == 2 and harness.starts == 2
+
+    # The last weapon finishes while Brunt is closed: nothing is left to craft, so the
+    # queue completes instead of stopping with every job done.
+    harness.view_open = True
+    harness.deps.view_is_valid = lua.eval("function(h) return function() return h.view_open end end")(harness)
+    selections_before, brunt_before = harness.selections, harness.brunt
+    background = queue_module.new(harness.deps)
+    assert background.install(background, harness.build) is True and background.start(background) is True
+    harness.view_open = False
+    job = background.snapshot(background).jobs[1]
+    assert background.on_event(background, "phase4_complete", lua.table_from({
+        "queue_id": background.snapshot(background).queue_id, "job_id": job.job_id,
+        "terminal_sequence": 1, "gear_id": "gear-1", "character_id": "character-1",
+    })) is True
+    background.update(background, 0.1)
+    assert background.state(background) == "complete", background.state(background)
+    harness.view_open, harness.selections, harness.brunt = True, selections_before, brunt_before
 
     # Selection moved mid-preflight (waiting on a probe): the next update re-selects the job.
     queue = queue_module.new(harness.deps)

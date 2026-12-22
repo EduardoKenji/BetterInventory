@@ -368,7 +368,8 @@ function OptionDependencies.create(context)
 		s.weapon_modifier_lowest_color_reason = s.grid_enabled and s.quick_look_card_grid_reason or s.quick_look_card_single_column_reason
 		s.quick_look_card_above_power = s.quick_look_card_grid_enabled and mod:get("quick_look_card_grid_stat_position") ~= "name_left" and mod:get("quick_look_card_grid_stat_position") ~= "name_right"
 		s.quick_look_card_bottom_padding_reason = s.quick_look_card_grid_enabled and mod:localize("option_requires_quick_look_card_above_power") or s.quick_look_card_grid_reason
-		s.global_store_integration_reason = s.grid_enabled and mod:localize("option_requires_global_store_integration") or s.native_reason
+		s.global_store_integration_reason = s.global_store_integration_enabled and s.native_reason or mod:localize("option_requires_global_store_integration")
+		s.global_store_single_column_reason = s.global_store_integration_enabled and mod:localize("option_requires_single_column_mode") or s.global_store_integration_reason
 		s.global_store_reason = s.global_store_integration_enabled and s.grid_enabled and mod:localize("option_requires_global_store_grid") or s.global_store_integration_reason
 		s.global_store_layout_enabled = s.global_store_integration_enabled and (s.global_store_grid_enabled or s.global_store_native_enabled)
 		s.character_overview_curio_enabled = mod:get("enable_character_overview_curio_details") ~= false
@@ -524,7 +525,7 @@ function OptionDependencies.create(context)
 				"global_store_single_column_modifier_horizontal_position",
 				"global_store_single_column_modifier_vertical_position",
 			},
-			rule = function(s) return s.global_store_native_enabled, s.global_store_integration_reason end,
+			rule = function(s) return s.global_store_native_enabled, s.global_store_single_column_reason end,
 		},
 		{
 			ids = { "character_overview_weapon_rarity_rating_mode" },

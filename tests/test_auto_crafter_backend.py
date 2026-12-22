@@ -317,6 +317,37 @@ def main() -> None:
 		mutation_backend:purchase_mastery_traits("pattern-1", {{trait_id = "blessing-1", rarity = 4}, {trait_id = "blessing-1", rarity = 4}})
 		assert(calls.expertise == 0 and calls.extract == 0 and calls.mastery == 0)
 
+		-- A sacrifice destroys the weapon, so it re-checks favorites and every loadout
+		-- at the last moment, including equips the open inventory has not saved yet.
+		local native_managers = Managers
+		local profile_utils = require("scripts/utilities/profile_utils")
+		local native_presets = profile_utils.get_profile_presets
+		local profile, favorites, inventory = {loadout = {}}, {}, nil
+		profile_utils.get_profile_presets = function() return {{loadout = {slot_primary = "preset-gear"}}} end
+		Managers = {
+			player = {local_player = function() return {profile = function() return profile end, character_id = function() return "character-1" end} end},
+			save = {character_data = function() return {favorite_items = favorites} end},
+			ui = {view_instance = function(_, name) return name == "inventory_background_view" and inventory or nil end},
+		}
+		mutation_backend:extract_weapon_mastery("pattern-1", {"gear-1"})
+		assert(calls.extract == 1)
+		favorites["gear-1"] = true
+		mutation_backend:extract_weapon_mastery("pattern-1", {"gear-2", "gear-1"})
+		favorites["gear-1"] = nil
+		profile.loadout.slot_primary = {gear_id = "gear-1"}
+		mutation_backend:extract_weapon_mastery("pattern-1", {"gear-1"})
+		profile.loadout.slot_primary = nil
+		mutation_backend:extract_weapon_mastery("pattern-1", {"preset-gear"})
+		inventory = {_preview_profile_equipped_items = {slot_secondary = {gear_id = "gear-1"}}}
+		mutation_backend:extract_weapon_mastery("pattern-1", {"gear-1"})
+		assert(calls.extract == 1, "a protected weapon was sacrificed")
+		inventory = nil
+		Managers.save = nil
+		mutation_backend:extract_weapon_mastery("pattern-1", {"gear-1"})
+		assert(calls.extract == 1, "unreadable protection must refuse the sacrifice")
+		Managers = native_managers
+		profile_utils.get_profile_presets = native_presets
+
 		-- Ambiguous/malformed responses stop at one request and are never retried.
 		malformed_perk_response = true
 		mutation_backend:replace_perk("gear-1", 1, "perk-1", 4)

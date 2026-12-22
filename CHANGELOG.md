@@ -1,5 +1,60 @@
 # BetterInventory changelog
 
+## 4.0.1 - Released on Nexus Mods
+
+Fixes from a full audit of 4.0.0. Each fix has a regression test that fails without it.
+
+**Lost items, wrong spending, crashes**
+
+- **Curio Buyer: a server hiccup no longer sends you to the title screen.** The buyer re-reads your operatives every five minutes through a game function that treats any failure as fatal. It now reads the same data directly, and a failed read is simply tried again later.
+- **Automated discard no longer runs a second time after Auto Crafter.** The "one pass per Morningstar entry" started again five seconds after a crafting run and took the unfavorited weapons the run had kept. This also stopped the Curio Buyer in Operative Selection when automated discard was on (since 4.0.0).
+- **Automated discard waits five seconds after the inventory closes.** A weapon equipped just before could still be judged by the old loadout for a second or two.
+- **Renaming: fixed a crash.** If a mission vote or launch closed the inventory while the rename or colour popup was open, Confirm crashed the game and erased the item's custom name. The popup now closes with the inventory.
+- **Auto Crafter: mastery sacrifice checks favorites and loadouts again right before it is sent**, as discarding already did, including equips the open inventory has not saved yet.
+- **Auto Crafter: Craft after a finished Games Lantern queue** started a manual run while the panel still showed the imported build. The panel now shows the settings that Craft will use.
+- **GlobalStore: every visit kept about 8 MB in memory** until the game was closed (since 3.9.5).
+
+**Auto Crafter**
+
+- Estimates and the material check now include the upgrade to item level 500, which always showed 0 Plasteel and 0 Diamantine.
+- Craft can finish a weapon you already own when you have the materials for the remaining steps. It asked for the materials of a fresh weapon.
+- Perk or blessing changes without the level 500 upgrade, or before the weapon's perk and blessing list has loaded, are refused before anything is bought. Such runs failed at the end.
+- A run that stops because a fodder upgrade failed, or because you left the area, now says so.
+- Reopening Brunt's Armoury on a slow connection no longer stops a background run.
+- A queue prepared on one operative is cleared when another mod swaps operatives inside the hub.
+- Fixed a false "read-only probe timed out" message over a healthy run.
+
+**Games Lantern import**
+
+- Builds with the horde damage perk ("Groaners, Poxwalkers") can be imported.
+- Weapons with an apostrophe in the name, such as the Devil's Claw Sword, are found in every mark.
+- The import works when the Windows user name has accented letters or a `%`.
+- In other game languages a failed import now explains that the site uses English names.
+- A refused paste says why, and a resumed queue shows only the cost of the weapons still to craft.
+
+**Cards, search and sorting**
+
+- Melk's shop: cards of the second item kind show their rarity row again.
+- With BetterInventory's grid turned off for a tab, its cards were built twice and the selection jumped to the first card.
+- Changing "Equipped items at the top" in the inventory or Armoury panel works while a search is active.
+- Text Search: `favorite:` follows Hadron's favorite button, `loadout:` follows an equip without a loadout preset, an empty tab stays empty, custom names are ignored when that feature is off, and turning the search off brings hidden cards back.
+- Character Overview: long Curio rarity names shrink to fit, and long Curio titles use both lines.
+- The Curio quality line no longer overlaps the rarity rating.
+- Curio perk text is shortened in Chinese too.
+- Two GlobalStore options named the wrong switch when greyed out.
+
+**Curio Buyer**
+
+- Changing a filter during the first scan silenced the buyer until you re-entered the hub.
+- Curio settings changed in the inventory panel now reach a pass that is already running, and an operative unticked during a purchase is no longer bought for.
+
+**Performance**
+
+- Equipping, favoriting or renaming with a search active: about 4 ms instead of 31 ms with 1,000 items (offline measurement).
+- "Hide unmatched" no longer rebuilds all cards for each query after a tab switch.
+- The Auto Crafter panel is no longer rebuilt on every purchase, and cards resolve each trait text once.
+- **Less memory and a faster load.** The mod framework runs a file again each time another file asks for it, so the card modules were built up to nine times. Each file now runs once per load: 86 instead of 110 at startup, with the mod's Lua memory down from about 3.5 MB to 2.6 MB in an offline measurement.
+
 ## 4.0.0 - Released on Nexus Mods
 
 Works through the open Nexus reports on 3.9.5. Each fix has a regression test that fails on 3.9.5.

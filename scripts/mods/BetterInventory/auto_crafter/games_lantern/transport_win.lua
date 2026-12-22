@@ -121,33 +121,38 @@ function Adapter.spawn(url, generation, max_bytes)
 	SEQUENCE = SEQUENCE + 1
 	local temp = os.getenv("TEMP") or os.getenv("TMP") or "."
 	local tag = string.format("%d_%d_%d_%d", os.time(), math.floor((os.clock() or 0) * 1000000), tonumber(generation) or 0, SEQUENCE)
-	local output_path = temp .. "\\BetterInventory_games_lantern_" .. tag .. ".html"
-	local done_path = temp .. "\\BetterInventory_games_lantern_" .. tag .. ".done"
-	local status_path = temp .. "\\BetterInventory_games_lantern_" .. tag .. ".status"
-	local script_path = temp .. "\\BetterInventory_games_lantern_" .. tag .. ".bat"
-	local launcher_path = temp .. "\\BetterInventory_games_lantern_" .. tag .. ".ps1"
-	local error_path = temp .. "\\BetterInventory_games_lantern_" .. tag .. ".err"
+	-- cmd.exe reads a batch file in the OEM code page, so a temp path such as
+	-- C:\Users\Jörg would not survive in it. The batch file steps into its own folder
+	-- (%~dp0) and uses only these ASCII names.
+	local name = "BetterInventory_games_lantern_" .. tag
+	local base_path = temp .. "\\" .. name
+	local output_path = base_path .. ".html"
+	local done_path = base_path .. ".done"
+	local status_path = base_path .. ".status"
+	local script_path = base_path .. ".bat"
+	local launcher_path = base_path .. ".ps1"
+	local error_path = base_path .. ".err"
 	local curl = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\curl.exe"
 	local powershell = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
-	local quoted = { quote(output_path), quote(done_path), quote(status_path), quote(script_path), quote(error_path), quote(curl), quote(launcher_path), quote(powershell) }
+	local quoted_curl, quoted_launcher = quote(curl), quote(launcher_path)
 	local paths = { output_path, done_path, status_path, script_path, launcher_path, error_path }
 
 	cleanup_paths(paths)
 
-	for _, value in ipairs(quoted) do
-		if not value then
-			return nil, "unsafe_transport_path"
-		end
+	if not quoted_curl or not quoted_launcher or not quote(powershell) then
+		return nil, "unsafe_transport_path"
 	end
 
 	local limit = tonumber(max_bytes) or MAX_BYTES
 	local script = {
 		"@echo off",
+		'pushd "%~dp0"',
 		-- The batch file needs doubled percent signs so cmd.exe passes curl's
 		-- write-out placeholders through unchanged.  Follow the canonical URL's
 		-- same-origin slug redirect, which Games Lantern uses for build pages.
-		string.format("%s --silent --show-error --location --max-redirs %d --connect-timeout %d --max-time %d --max-filesize %d --proto =https --proto-redir =https -A \"%s\" -o %s -w \"%%%%{http_code}\\n%%%%{content_type}\\n%%%%{url_effective}\" %s > %s 2> %s", quoted[6], MAX_REDIRECTS, CONNECT_TIMEOUT, REQUEST_TIMEOUT, limit, USER_AGENT, quoted[1], quote(url), quoted[3], quoted[5]),
-		string.format(">%s echo %%ERRORLEVEL%%", quoted[2]),
+		string.format("%s --silent --show-error --location --max-redirs %d --connect-timeout %d --max-time %d --max-filesize %d --proto =https --proto-redir =https -A \"%s\" -o %s -w \"%%%%{http_code}\\n%%%%{content_type}\\n%%%%{url_effective}\" %s > %s 2> %s", quoted_curl, MAX_REDIRECTS, CONNECT_TIMEOUT, REQUEST_TIMEOUT, limit, USER_AGENT, name .. ".html", quote(url), name .. ".status", name .. ".err"),
+		string.format(">%s echo %%ERRORLEVEL%%", name .. ".done"),
+		"popd",
 	}
 
 	if not write_file(script_path, script) then
@@ -176,7 +181,7 @@ function Adapter.spawn(url, generation, max_bytes)
 	-- with a quoted executable makes cmd consume the quote pair as command-line
 	-- decoration and corrupt the remaining path.  SystemRoot's canonical
 	-- PowerShell path has no spaces, so launch that validated path directly.
-	local process = api.popen(powershell .. " -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " .. quoted[7])
+	local process = api.popen(powershell .. " -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " .. quoted_launcher)
 	local pid = process and tonumber(process:read("*l")) or nil
 	if process then
 		process:close()

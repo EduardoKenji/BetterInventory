@@ -214,6 +214,17 @@ local function reorder_existing_grid(view, configure_sort, runtime, hide_unmatch
 	local alignments = item_grid and item_grid._all_grid_alignment_widgets
 	local widgets_by_id = item_grid and item_grid._widgets_by_entry_id
 
+	local presented = item_grid and item_grid._visible_grid_layout
+
+	-- Darktide keeps the previous tab's `_grid_layout` when it presents an empty one.
+	if type(presented) == "table" and #presented == 0 and type(source) == "table" and #source > 0 then
+		local own = view and view._better_inventory_search_grid_buffers
+
+		if type(own) ~= "table" or presented ~= own.layouts[1] and presented ~= own.layouts[2] then
+			return true
+		end
+	end
+
 	if not view or view._destroyed or type(source) ~= "table" or type(alignments) ~= "table"
 		or type(widgets_by_id) ~= "table" or type(item_grid.update_grid_layout) ~= "function"
 		or #source ~= #alignments then
@@ -416,6 +427,26 @@ Integration.new = function(mod, dependencies)
 
 		return DiscardPolicy.equipped_gear_ids(search_profile(view), presets_ok and profile_presets or nil)
 	end
+	local function is_item_equipped(item, context)
+		local context_view = context and context.view
+		local slots = item and item.slots
+
+		if not context_view or not slots then
+			return false
+		end
+
+		if type(context_view.is_item_equipped_in_any_slot) == "function" then
+			local ok, equipped = pcall(context_view.is_item_equipped_in_any_slot, context_view, item, slots)
+
+			return ok and equipped == true
+		elseif type(context_view.equipped_item_in_slot) == "function" then
+			local ok, equipped_item = pcall(context_view.equipped_item_in_slot, context_view, slots[1])
+
+			return ok and equipped_item and equipped_item.gear_id == item.gear_id
+		end
+
+		return false
+	end
 	local function new_index(view)
 		-- invalidate_all (which equip calls) rebuilds this, so `loadout:` follows new gear.
 		local loadout = {gear_ids = loadout_gear_ids(view)}
@@ -438,32 +469,15 @@ Integration.new = function(mod, dependencies)
 			end,
 			custom_tier = dependencies.CustomTier,
 			customization_get = function(gear_id)
-				if ItemCustomization and type(ItemCustomization.get) == "function" then
+				if ItemCustomization and type(ItemCustomization.get) == "function" and mod:get("enable_custom_item_name_and_colors") ~= false then
 					return ItemCustomization.get(mod, gear_id)
 				end
 			end,
-		is_equipped = function(item, context)
-			local context_view = context and context.view
-			local slots = item and item.slots
-
-			if not context_view or not slots then
-				return false
-			end
-
-			if type(context_view.is_item_equipped_in_any_slot) == "function" then
-				local ok, equipped = pcall(context_view.is_item_equipped_in_any_slot, context_view, item, slots)
-
-				return ok and equipped == true
-			elseif type(context_view.equipped_item_in_slot) == "function" then
-				local ok, equipped_item = pcall(context_view.equipped_item_in_slot, context_view, slots[1])
-
-				return ok and equipped_item and equipped_item.gear_id == item.gear_id
-			end
-
-			return false
-			end,
-			is_loadout = function(item)
-				return item and item.gear_id and loadout.gear_ids[item.gear_id] == true
+			is_equipped = is_item_equipped,
+			-- The saved loadout changes only when the inventory closes, so an equip made
+			-- since then counts too.
+			is_loadout = function(item, context)
+				return item and item.gear_id and (loadout.gear_ids[item.gear_id] == true or is_item_equipped(item, context))
 			end,
 			loadout = loadout,
 			is_new = function(_, context)
@@ -496,11 +510,15 @@ Integration.new = function(mod, dependencies)
 			return profile and (profile.character_id or profile.id)
 		end,
 		invalidate = SearchIndex.invalidate,
-		invalidate_all = function(index, view)
+		invalidate_all = function(index, view, keep_records)
 			local loadout = type(index) == "table" and type(index.dependencies) == "table" and index.dependencies.loadout
 
 			if loadout then
 				loadout.gear_ids = loadout_gear_ids(view)
+			end
+
+			if keep_records == true then
+				return SearchIndex.recheck_all(index)
 			end
 
 			return SearchIndex.invalidate_all(index)
@@ -570,6 +588,8 @@ Integration.new = function(mod, dependencies)
 	end
 	local function settings_changed(setting_id)
 		if setting_id == "enable_inventory_search" and mod:get(setting_id) == false then
+			SearchRuntime.show_all(runtime)
+
 			local released = SearchRuntime.release_all(runtime)
 			SearchRuntime.clear_memory(runtime)
 
@@ -578,11 +598,12 @@ Integration.new = function(mod, dependencies)
 			SearchRuntime.clear_memory(runtime)
 		end
 
-		local refresh = setting_id == "inventory_search_non_match_behavior"
+		local rebuild = type(setting_id) == "string" and string.sub(setting_id, 1, 12) == "custom_tier_"
+		local refresh = rebuild
+			or setting_id == "inventory_search_non_match_behavior"
 			or setting_id == "prioritize_equipped_favorites"
 			or setting_id == "enable_custom_item_name_and_colors"
 			or setting_id == "customization_changed"
-			or type(setting_id) == "string" and string.sub(setting_id, 1, 12) == "custom_tier_"
 
 		if not refresh then
 			return 0
@@ -591,7 +612,7 @@ Integration.new = function(mod, dependencies)
 		local refreshed = 0
 
 		for view in pairs(runtime.states) do
-			if SearchRuntime.invalidate_all(runtime, view) then
+			if SearchRuntime.invalidate_all(runtime, view, nil, not rebuild) then
 				refreshed = refreshed + 1
 			end
 		end
@@ -620,8 +641,9 @@ Integration.new = function(mod, dependencies)
 		filter_result = function(view, entry, native_result)
 			return SearchRuntime.native_filter(runtime, view, entry, native_result)
 		end,
+		-- Equips and favorites.
 		invalidate_all = function(view, time)
-			return SearchRuntime.invalidate_all(runtime, view, time)
+			return SearchRuntime.invalidate_all(runtime, view, time, true)
 		end,
 		is_active = function(view)
 			return SearchRuntime.is_active(runtime, view)

@@ -100,7 +100,20 @@ def main() -> None:
         assert(sync(state({dump_target = 70})) == 1, "dump target change ignored")
         assert(sync(state({dump_target = 70})) == 0)
         assert(sync(state({dump_target = 70, dump_stat_candidates = {{name = "mobility_stat"}}})) == 1, "candidate change ignored")
-        assert(sync(state({dump_target = 70, dump_stat_candidates = {{name = "mobility_stat"}}}, {store = {offer_count = 3}, gear = {item_count = 11}})) == 1, "gear count change ignored")
+        assert(sync(state({dump_target = 70, dump_stat_candidates = {{name = "mobility_stat"}}}, {store = {offer_count = 3}, gear = {item_count = 11}})) == 0, "a purchase re-laid out the whole panel")
+        local gear_row
+        for _, entry in ipairs(panel:_entries(panel._snapshot)) do
+            if string.find(tostring(entry.initial_content.detail), "11", 1, true) and entry.refresh then gear_row = entry end
+        end
+        assert(gear_row, "the gear row must show the count")
+        panel._snapshot.gear.item_count = 12
+        local gear_widget = {content = {}}
+        gear_row.refresh(gear_widget)
+        assert(string.find(gear_widget.content.detail, "12", 1, true), "the gear count must refresh in place")
+        queued = 0
+        panel:set_phase("purchase_inflight")
+        for _ = 1, 5 do panel:set_phase("purchase_inflight") end
+        assert(queued == 1, "an unchanged phase re-laid out the panel")
         catalog = {available = true, parent_pattern = "p", perks = {}, blessings = {}}
         assert(sync(state({dump_target = 70, dump_stat_candidates = {{name = "mobility_stat"}}}, {store = {offer_count = 3}, gear = {item_count = 11}})) == 1, "new trait catalog ignored")
         settings.values.auto_crafter_cap_by_max_purchases = true

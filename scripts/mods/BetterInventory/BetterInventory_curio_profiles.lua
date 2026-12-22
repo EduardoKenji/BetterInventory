@@ -2,6 +2,7 @@
 -- generated Mod Options bindings. Live acquisition state stays in its caller.
 local CurioProfiles = {}
 local dependencies = {}
+local Archetypes = require("scripts/settings/archetype/archetypes")
 
 local DEFAULT_OPERATIVE_SLOT_CAPACITY = 10
 local MAX_REASONABLE_OPERATIVE_SLOT_CAPACITY = 64
@@ -652,8 +653,37 @@ local function profile_is_enabled(mod, profile)
 	return class_is_enabled(mod, profile)
 end
 
-local function profiles_service()
-	return Managers and Managers.data_service and Managers.data_service.profiles
+-- The native profiles service reports a failed read as a fatal error before our catch
+-- runs, which logs the player out to the title screen. Read the characters directly, so
+-- a failed background read only means a later retry.
+CurioProfiles.characters_interface = function()
+	local backend = Managers and Managers.backend
+
+	return backend and backend.interfaces and backend.interfaces.characters
+end
+
+-- The buyer needs only these fields; archetypes this game build does not know are skipped.
+CurioProfiles.profiles_from_characters = function(characters)
+	if type(characters) ~= "table" then
+		return nil
+	end
+
+	local profiles = {}
+
+	for index = 1, #characters do
+		local character = characters[index]
+		local archetype = character and Archetypes[character.archetype]
+
+		if archetype then
+			profiles[#profiles + 1] = {
+				archetype = archetype,
+				character_id = character.id,
+				name = character.name,
+			}
+		end
+	end
+
+	return profiles
 end
 
 local function update_profile_discovery(mod, dt)
@@ -683,25 +713,25 @@ local function update_profile_discovery(mod, dt)
 		return
 	end
 
-	local service = profiles_service()
+	local service = CurioProfiles.characters_interface()
 
-	if not service or type(service.fetch_all_profiles) ~= "function" then
+	if not service or type(service.fetch) ~= "function" then
 		return
 	end
 
 	profile_state.profile_discovery_inflight = true
 	local discovery_token = profile_state.profile_discovery_token
 
-	track_read_promise(call_promise(service, service.fetch_all_profiles)):next(function(result)
+	track_read_promise(call_promise(service, service.fetch)):next(function(characters)
 		if discovery_token ~= profile_state.profile_discovery_token then
 			return
 		end
 
 		profile_state.profile_discovery_inflight = false
 
-		local profiles = result and result.profiles
+		local profiles = CurioProfiles.profiles_from_characters(characters)
 
-		if type(profiles) == "table" then
+		if profiles then
 			cache_profiles(mod, profiles)
 			profile_state.profile_discovery_pending = false
 			profile_state.profile_discovery_refresh_elapsed = 0

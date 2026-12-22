@@ -292,7 +292,7 @@ if ($settingsRegistry -notmatch 'Registry\.register' -or $settingsRegistry -notm
 	throw "The declarative settings registry and registry-driven dependency refresh routing were not found."
 }
 
-if ($curioAcquisition -notmatch 'PromiseContainer' -or $curioAcquisition -notmatch 'track_read_promise' -or $curioAcquisition -notmatch 'reset_read_requests' -or $curioAcquisition -notmatch 'active_read_requests' -or $curioAcquisition -notmatch 'oldest_read_request_age' -or $curioAcquisition -notmatch 'track_read_promise\(call_promise\(service, service\.fetch_all_profiles\)\)' -or $curioAcquisition -notmatch 'call_promise\(store_service, store_service\.purchase_item_with_wallet') {
+if ($curioAcquisition -notmatch 'PromiseContainer' -or $curioAcquisition -notmatch 'track_read_promise' -or $curioAcquisition -notmatch 'reset_read_requests' -or $curioAcquisition -notmatch 'active_read_requests' -or $curioAcquisition -notmatch 'oldest_read_request_age' -or $curioAcquisition -notmatch 'track_read_promise\(call_promise\(service, service\.fetch\)\)' -or $curioAcquisition -match 'fetch_all_profiles' -or $curioAcquisition -notmatch 'call_promise\(store_service, store_service\.purchase_item_with_wallet') {
 	throw "Read-only Curio requests must be owned/cancelable without tracking purchase POSTs."
 }
 
@@ -407,7 +407,7 @@ foreach ($settingId in @(
 	}
 }
 
-if ($curioAcquisition -notmatch 'fetch_all_profiles' -or $curioAcquisition -notmatch 'StoreNames\.by_archetype\.credit' -or $curioAcquisition -notmatch 'character_wallets,\s*candidate\.character_id' -or $curioAcquisition -notmatch 'purchase_item_with_wallet') {
+if ($curioAcquisition -notmatch 'call_promise\(characters, characters\.fetch\), call_promise\(gear_service, gear_service\.fetch_gear\)' -or $curioAcquisition -notmatch 'StoreNames\.by_archetype\.credit' -or $curioAcquisition -notmatch 'character_wallets,\s*candidate\.character_id' -or $curioAcquisition -notmatch 'purchase_item_with_wallet') {
 	throw "Automatic Curio acquisition is missing an all-character scan or explicit target-wallet purchase contract."
 }
 

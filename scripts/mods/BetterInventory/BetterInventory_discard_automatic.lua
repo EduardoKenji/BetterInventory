@@ -506,13 +506,17 @@ function AutomaticDiscard.new(transaction, dependencies)
 			return false, tostring(owner) .. " inventory operation is already running"
 		end
 
+		-- Re-arm only an unfinished pass. A second pass in the same hub visit would
+		-- delete the weapons the crafting run bought and kept.
+		local unfinished = state.scheduled or state.started or owner == "automatic"
+
 		self:cancel_read_promise()
 		state.token = state.token + 1
 		state.elapsed = 0
 		state.idle_poll_elapsed = 0
 		state.fetch_attempts = 0
 		state.started = false
-		state.scheduled = enabled(mod)
+		state.scheduled = unfinished and enabled(mod)
 
 		return true
 	end
@@ -648,7 +652,11 @@ function AutomaticDiscard.new(transaction, dependencies)
 		-- Keep the one-shot pass armed while Auto Crafter owns account mutation.
 		-- Do not even invalidate/fetch inventory: the complete scan and its final
 		-- revalidation run after crafting releases ownership.
+		-- Closing the inventory only starts saving its equips, so restart the delay:
+		-- a scan right after it would still read the old loadout.
 		if account_operation_busy or inventory_open() then
+			state.elapsed = 0
+
 			return
 		end
 

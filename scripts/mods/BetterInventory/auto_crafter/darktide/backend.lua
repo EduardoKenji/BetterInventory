@@ -256,10 +256,33 @@ local function discard_protection_snapshot()
 		end
 	end
 
+	-- Equips made in the open inventory reach the profile only after it closes.
+	local ui_manager = managers.ui
+	local view_ok, inventory = pcall(ui_manager and ui_manager.view_instance or function () end, ui_manager, "inventory_background_view")
+
+	add_loadout_gear_ids(equipped, view_ok and type(inventory) == "table" and rawget(inventory, "_preview_profile_equipped_items") or nil)
+
 	return {
 		equipped = equipped,
 		favorites = character_data.favorite_items,
 	}
+end
+
+-- Checked immediately before every request that destroys weapons.
+local function protected_weapon_reason(gear_ids)
+	local protection, protection_error = discard_protection_snapshot()
+
+	if not protection then
+		return protection_error
+	end
+
+	for _, gear_id in ipairs(gear_ids) do
+		if protection.favorites[gear_id] == true then
+			return "queued weapon became favorited before it was removed"
+		elseif protection.equipped[gear_id] == true then
+			return "queued weapon became equipped or used by a saved loadout"
+		end
+	end
 end
 
 local function current_player()
@@ -1905,27 +1928,13 @@ function Backend.new(dependencies)
 			return rejected(normalization_error)
 		end
 
-		local protection, protection_error = discard_protection_snapshot()
+		local protected_reason = protected_weapon_reason(normalized)
 
-		if not protection then
-			return rejected(protection_error)
+		if protected_reason then
+			return rejected(protected_reason)
 		end
 
-		local validated = {}
-
-		for _, gear_id in ipairs(normalized) do
-			if protection.favorites[gear_id] == true then
-				return rejected("queued weapon became favorited before discard")
-			end
-
-			if protection.equipped[gear_id] == true then
-				return rejected("queued weapon became equipped or used by a saved loadout")
-			end
-
-			validated[#validated + 1] = gear_id
-		end
-
-		return self:_mutate("gear", "delete_gear_batch", validated)
+		return self:_mutate("gear", "delete_gear_batch", normalized)
 	end
 
 	function backend:upgrade_weapon_rarity(gear_id)
@@ -2177,6 +2186,12 @@ function Backend.new(dependencies)
 		local normalized, normalization_error = normalized_gear_ids(gear_ids, "mastery extraction")
 		if not nonempty_string(mastery_id) or not normalized then
 			return rejected(normalization_error or "mastery extraction pattern id is invalid")
+		end
+
+		local protected_reason = protected_weapon_reason(normalized)
+
+		if protected_reason then
+			return rejected(protected_reason)
 		end
 
 		return self:_mutate("crafting", "extract_weapon_mastery", mastery_id, normalized):next(function (result)

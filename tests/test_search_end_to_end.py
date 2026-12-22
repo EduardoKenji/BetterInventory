@@ -29,7 +29,7 @@ def main() -> None:
             trait_description = function(master_item)
                 return master_item and master_item.description or ""
             end,
-            is_item_id_favorited = function() return false end,
+            is_item_id_favorited = function(gear_id) return gear_id == favorited_gear_id end,
         }
         function require(path)
             if path == "scripts/utilities/items" then return test_items end
@@ -121,6 +121,10 @@ def main() -> None:
             project = Index.project,
             query = Query,
             rarity_aliases = Index.rarity_aliases,
+            invalidate_all = function(target, _, keep_records)
+                if keep_records then return Index.recheck_all(target) end
+                return Index.invalidate_all(target)
+            end,
             release_index = Index.release,
             view_family = function(target) return target.family end,
         })
@@ -175,6 +179,56 @@ def main() -> None:
         local builds = active_index.metrics.builds
         local hits = active_index.metrics.hits
 
+        -- A favorite made with no query is found by the next one, rebuilding only that item.
+        first_for("", 5)
+        favorited_gear_id = "searched-shovel"
+        Runtime.invalidate_all(search, view, 5, true)
+        local favorite_first, favorite_rank = first_for("favorite:true", 6)
+        local favorite_builds = active_index.metrics.builds - builds
+        favorited_gear_id = nil
+
+        -- Hide mode after a tab switch: the native presentation holds only the matches.
+        -- Every card is presented once, then later queries hide and show in place.
+        local presents, reorders, shown = 0, {}, 0
+        local hide
+        local hide_view = {__class_name = "InventoryWeaponsView", family = "inventory", _item_grid = {}, _offer_items_layout = view._offer_items_layout}
+        local function native_present()
+            presents, shown = presents + 1, 0
+            Runtime.capture_presentation(hide, hide_view, "slot_primary", nil, "Primary Weapon")
+            for _, entry in ipairs(hide_view._offer_items_layout) do
+                if Runtime.native_filter(hide, hide_view, entry, true) then shown = shown + 1 end
+            end
+            return true
+        end
+        hide = Runtime.new({
+            character_id = function() return "operative" end,
+            mode = function() return "hide" end,
+            new_index = function() return Index.new({items = test_items, localize = function(value) return value end, master_items = master_items, normalize = Query.normalize, rarity_settings = rarity}) end,
+            present = native_present,
+            project = Index.project,
+            query = Query,
+            rarity_aliases = Index.rarity_aliases,
+            release_index = Index.release,
+            reorder = function(_, hide_unmatched) reorders[#reorders + 1] = hide_unmatched return true end,
+            view_family = function(target) return target.family end,
+        })
+        native_present()
+        Runtime.set_query(hide, hide_view, "shovel", 1)
+        Runtime.update(hide, hide_view, 2)
+        native_present()
+        local shown_after_switch = shown
+        Runtime.set_query(hide, hide_view, "sword", 3)
+        Runtime.update(hide, hide_view, 4)
+        local shown_unfiltered, presents_after_query = shown, presents
+        Runtime.update(hide, hide_view, 4)
+        Runtime.set_query(hide, hide_view, "flak", 5)
+        Runtime.update(hide, hide_view, 6)
+        local later_presents = presents - presents_after_query
+        local hides_in_place = reorders[#reorders] == true
+        -- Turning Text Search off brings back the hidden cards.
+        Runtime.show_all(hide)
+        local shows_all = reorders[#reorders] == false and Runtime.query(hide, hide_view) == ""
+
         -- Darktide keeps this live option table across Ctrl+Shift+R. A new
         -- comparator manager must unwrap the old closure and bind the option to
         -- its new search-rank dependency, not silently reuse the released
@@ -217,6 +271,14 @@ def main() -> None:
         for _ in pairs(active_index.cache) do retained_cache_entries = retained_cache_entries + 1 end
 
         return {
+            favorite_builds = favorite_builds,
+            favorite_first = favorite_first,
+            favorite_rank = favorite_rank,
+            hides_in_place = hides_in_place,
+            later_presents = later_presents,
+            shown_after_switch = shown_after_switch,
+            shown_unfiltered = shown_unfiltered,
+            shows_all = shows_all,
             blessing_first = blessing_first,
             blessing_rank = blessing_rank,
             builds = builds,
@@ -236,6 +298,11 @@ def main() -> None:
     assert result.name_first == "searched-shovel" and result.name_rank > 0
     assert result.perk_first == "searched-shovel" and result.perk_rank > 0
     assert result.blessing_first == "searched-shovel" and result.blessing_rank > 0
+    assert result.favorite_first == "searched-shovel" and result.favorite_rank > 0
+    assert result.favorite_builds == 1, result.favorite_builds
+    assert result.shown_after_switch == 1 and result.shown_unfiltered == 2
+    assert result.later_presents == 0 and result.hides_in_place is True
+    assert result.shows_all is True
     assert result.reload_first == "searched-shovel"
     assert result.wrapper_rebound is True
     assert result.reload_restored_native is True

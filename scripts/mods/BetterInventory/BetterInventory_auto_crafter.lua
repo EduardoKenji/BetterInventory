@@ -383,6 +383,48 @@ local function rebuild_hud_lines(snapshot)
 	publish_hud_lines(lines)
 end
 
+-- A resumed queue pays only for the weapons it still has to craft. When all are done but
+-- the final check failed, the whole list lets Craft run that check again.
+local function pending_queue_jobs(queue_state)
+	local jobs = {}
+
+	for _, job in ipairs(queue_state.jobs or {}) do
+		if job.status ~= "complete" then
+			jobs[#jobs + 1] = job
+		end
+	end
+
+	return #jobs > 0 and jobs or queue_state.jobs
+end
+
+-- Games Lantern names weapons and perks in English; other game languages rarely match.
+local function game_language_is_english()
+	local managers = rawget(_G, "Managers")
+	local localization = managers and managers.localization
+	local ok, language = pcall(localization and localization.language or function() end, localization)
+
+	return not ok or type(language) ~= "string" or language == "en"
+end
+
+local function drop_games_lantern_work()
+	if games_lantern_selection then
+		pcall(games_lantern_selection.abandon, games_lantern_selection)
+	end
+
+	if games_lantern_import then
+		pcall(games_lantern_import.cancel, games_lantern_import, "character_changed")
+	end
+
+	if games_lantern_queue then
+		pcall(games_lantern_queue.clear, games_lantern_queue)
+	end
+
+	-- Without its queue the job would become a manual run with nobody's confirmation.
+	if controller and type(controller.clear_imported_job) == "function" then
+		pcall(controller.clear_imported_job, controller)
+	end
+end
+
 local function reporter(ui_panel)
 	return {
 		emit = function(_, kind, payload)
@@ -393,17 +435,7 @@ local function reporter(ui_panel)
 			end
 
 			if kind == "character_changed" then
-				if games_lantern_selection then
-					pcall(games_lantern_selection.abandon, games_lantern_selection)
-				end
-
-				if games_lantern_import then
-					pcall(games_lantern_import.cancel, games_lantern_import, "character_changed")
-				end
-
-				if games_lantern_queue then
-					pcall(games_lantern_queue.clear, games_lantern_queue)
-				end
+				drop_games_lantern_work()
 			end
 
 			if kind == "probe_started" then
@@ -559,15 +591,19 @@ local function reporter(ui_panel)
 				end
 				local elapsed = format_elapsed(payload and payload.elapsed_seconds)
 				notify(localize("auto_crafter_notification_title"), "Final weapon crafting complete in " .. elapsed .. ". " .. format_resource_costs(payload and payload.resource_costs) .. ". " .. format_candidate(payload and payload.candidate))
-			elseif kind == "operation_failed" then
+			elseif kind == "operation_failed" or kind == "operation_quarantined" then
 				if ui_panel then
-					ui_panel:set_phase("operation_failed")
+					ui_panel:set_phase(kind)
 				end
 
 				log("error", "Auto Crafter Helper operation failed: " .. tostring(payload and payload.error))
 				notify(localize("auto_crafter_notification_title"), "Operation failed: " .. tostring(payload and payload.error))
 			elseif kind == "context_exit" then
-				log("info", "Auto Crafter Helper stopped read-only work: " .. tostring(payload and payload.reason or "context exit"))
+				log("info", "Auto Crafter Helper stopped: " .. tostring(payload and payload.reason or "context exit"))
+
+				if payload and payload.run_active == true then
+					notify(localize("auto_crafter_notification_title"), "Crafting stopped because you left the area. Weapons already bought are kept.")
+				end
 			end
 		end,
 	}
@@ -883,7 +919,7 @@ function AutoCrafter.configure(dependencies)
 		if confirmed ~= true then
 			return false, "aggregate_confirmation_required"
 		end
-		local preview, preview_reason = controller:preview_imported_queue({ jobs = queue_state.jobs })
+		local preview, preview_reason = controller:preview_imported_queue({ jobs = pending_queue_jobs(queue_state) })
 		if not preview or preview.signature == nil or preview.signature ~= confirmed_signature then
 			log("info", "Games Lantern queue authority changed before dispatch: " .. tostring(preview_reason or "confirmation refresh required"))
 
@@ -1138,6 +1174,11 @@ function AutoCrafter.configure(dependencies)
 						local reason = tostring(payload and payload.reason)
 						local detail = payload and payload.error
 						local message = "Games Lantern import failed: " .. reason .. (detail and " (" .. tostring(detail) .. ")" or "")
+
+						if not game_language_is_english() then
+							message = message .. ". " .. localize("auto_crafter_import_english_only")
+						end
+
 						log("error", message)
 						notify(localize("auto_crafter_notification_title"), message)
 					elseif kind == "import_staged" then
@@ -1269,6 +1310,11 @@ function AutoCrafter.configure(dependencies)
 			return games_lantern_import and games_lantern_import:presentation_snapshot() or nil
 		end,
 		is_typing = dependencies.is_typing,
+		notify_import_refused = function(reason)
+			local message = reason == "already_current" and localize("auto_crafter_import_already_current") or "Games Lantern import did not start: " .. tostring(reason)
+
+			return notify(localize("auto_crafter_notification_title"), message, true)
+		end,
 		games_lantern_paste = function()
 			-- The Paste button and Ctrl+V are the explicit replacement action.
 			local queue_state = games_lantern_queue and games_lantern_queue:snapshot()
@@ -1299,7 +1345,11 @@ function AutoCrafter.configure(dependencies)
 				pcall(games_lantern_import.clear, games_lantern_import)
 			end
 
-			return games_lantern_import and games_lantern_import:paste() or false
+			if games_lantern_import then
+				return games_lantern_import:paste()
+			end
+
+			return false
 		end,
 		games_lantern_clear = function()
 			local cleared, reason
@@ -1325,7 +1375,7 @@ function AutoCrafter.configure(dependencies)
 				return nil
 			end
 
-			return controller:preview_imported_queue({ jobs = queue_state.jobs })
+			return controller:preview_imported_queue({ jobs = pending_queue_jobs(queue_state) })
 		end,
 		start_games_lantern_queue = function(confirmed, confirmed_signature)
 			return start_games_lantern_queue and start_games_lantern_queue(confirmed, confirmed_signature) or false
@@ -1398,6 +1448,10 @@ function AutoCrafter.on_brunt_view_ready(view)
 
 	if panel then
 		panel:attach(view)
+	end
+	-- Mods can swap operatives without leaving the hub, which reports no character change.
+	if games_lantern_queue and not games_lantern_queue:is_busy() and not games_lantern_queue:belongs_to_current_character() then
+		drop_games_lantern_work()
 	end
 	if games_lantern_selection and games_lantern_queue then
 		local queue = games_lantern_queue:snapshot()

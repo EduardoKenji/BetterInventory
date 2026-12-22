@@ -615,27 +615,28 @@ local function rotation_boundary_compatible(current_boundary, observed_boundary,
 end
 
 local function scan_candidates(mod, token, minimum_rotation_boundary_ms, processed_offer_keys)
-	local profiles_service = Managers and Managers.data_service and Managers.data_service.profiles
+	local characters = callback("characters_interface")
+	local gear_service = Managers and Managers.data_service and Managers.data_service.gear
 
-	if not profiles_service or type(profiles_service.fetch_all_profiles) ~= "function" then
-		return rejected("ProfilesService.fetch_all_profiles is unavailable")
+	if not characters or type(characters.fetch) ~= "function" or not gear_service or type(gear_service.fetch_gear) ~= "function" then
+		return rejected("character or gear reads are unavailable")
 	end
 
-	local profile_promise = track_read_promise(call_promise(profiles_service, profiles_service.fetch_all_profiles))
+	local roster_promise = track_read_promise(Promise.all(call_promise(characters, characters.fetch), call_promise(gear_service, gear_service.fetch_gear)))
 
-	return profile_promise:next(function(result)
+	return roster_promise:next(function(results)
 		if not context_is_current(mod, token) then
 			return {}
 		end
 
-		local profiles = result and result.profiles
+		local profiles = callback("profiles_from_characters", results[1])
 
-		if type(profiles) ~= "table" then
-			return rejected("profile scan returned no profile list")
+		if not profiles then
+			return rejected("profile scan returned no character list")
 		end
 
 		local filters = curio_filter_snapshot(mod)
-		local owned_policy, policy_error = owned_curio_policy(mod, result and result.gear, profiles, filters)
+		local owned_policy, policy_error = owned_curio_policy(mod, results[2], profiles, filters)
 
 		if not owned_policy then
 			return rejected(policy_error)

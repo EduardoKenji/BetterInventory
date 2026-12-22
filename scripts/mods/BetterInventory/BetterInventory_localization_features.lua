@@ -1006,6 +1006,12 @@ local localization = {
 	auto_crafter_hud_buying_first_weapon = {
 		en = "Buying the first Brunt's Armoury weapon as the crafting base",
 	},
+	auto_crafter_import_already_current = {
+		en = "This Games Lantern build is already in the queue.",
+	},
+	auto_crafter_import_english_only = {
+		en = "Games Lantern uses English weapon and perk names, so importing needs the game language set to English.",
+	},
 	auto_crafter_import_store_changed = {
 		en = "Brunt's Armoury changed after this build was imported. Clear the queue, then paste the build again to refresh its weapon offers.",
 	},

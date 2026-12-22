@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
@@ -216,6 +217,21 @@ def run_test(
     coverage_directory: Path | None,
     cases: list[dict[str, object]],
 ) -> dict[str, object]:
+    """Run on LuaJIT, the game's engine; a coverage run must also pass on lupa's default."""
+    record = run_test_once(test_path, timeout_seconds, None, cases)
+
+    if coverage_directory is None or record["status"] != "passed":
+        return record
+
+    return run_test_once(test_path, timeout_seconds, coverage_directory, cases)
+
+
+def run_test_once(
+    test_path: Path,
+    timeout_seconds: float,
+    coverage_directory: Path | None,
+    cases: list[dict[str, object]],
+) -> dict[str, object]:
     started_at = time.perf_counter()
     command = [sys.executable, str(test_path)]
     environment = os.environ.copy()
@@ -224,6 +240,8 @@ def run_test(
         environment["BETTERINVENTORY_COVERAGE_FILE"] = str(
             coverage_directory / f"{test_path.stem}.json"
         )
+    else:
+        environment.pop("BETTERINVENTORY_COVERAGE_FILE", None)
 
     try:
         result = subprocess.run(
@@ -493,15 +511,19 @@ def main() -> int:
         )
 
     try:
-        results = [
-            run_test(
-                test_path,
-                args.timeout_seconds,
-                temporary_coverage_directory,
-                case_manifest[test_path.name],
+        # Every test is its own process and writes its own coverage part.
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as executor:
+            results = list(
+                executor.map(
+                    lambda test_path: run_test(
+                        test_path,
+                        args.timeout_seconds,
+                        temporary_coverage_directory,
+                        case_manifest[test_path.name],
+                    ),
+                    tests,
+                )
             )
-            for test_path in tests
-        ]
         failures = [result for result in results if result["status"] != "passed"]
         total_cases = sum(len(result["cases"]) for result in results)
         failed_cases = sum(

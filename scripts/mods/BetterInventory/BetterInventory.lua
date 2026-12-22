@@ -1,4 +1,20 @@
 local mod = get_mod("BetterInventory")
+
+-- DMF's io_dofile runs the file again for every importer, which built the card
+-- modules up to nine times. Share one instance per load; keep DMF's own loader on
+-- the mod so running this file again starts from it, not from the previous cache.
+local dmf_io_dofile = mod._better_inventory_dmf_io_dofile or mod.io_dofile
+mod._better_inventory_dmf_io_dofile = dmf_io_dofile
+local loaded_modules = {}
+
+function mod:io_dofile(path)
+	local module = loaded_modules[path] or dmf_io_dofile(self, path)
+
+	loaded_modules[path] = module or nil
+
+	return module
+end
+
 -- MaxStatMark hooks the views' copied methods directly; loaded first, it bypasses
 -- Text Search's capture. A mod later in the load order does not exist yet here.
 if get_mod("MaxStatMark") then

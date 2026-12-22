@@ -214,8 +214,8 @@ def main() -> None:
         assert(NextLifecycle.adopt_managed_grid(managed_view) == false)
         assert(managed_present_calls == 1)
 
-        -- A grid created by a release that predates generation markers is also
-        -- adopted once when v3.5.3 is first loaded through Ctrl+Shift+R.
+        -- Cards without a generation are Darktide's own: the grid is off for that tab.
+        -- Presenting them again would build every card twice and move the selection.
         legacy_grid = {
             _grid_layout = {{entry_id = "legacy"}},
             _widgets_by_entry_id = {legacy = {}},
@@ -229,9 +229,9 @@ def main() -> None:
                 NextLifecycle.mark_managed_grid(self._item_grid)
             end,
         }
-        assert(NextLifecycle.adopt_managed_grid(legacy_view) == true)
-        assert(legacy_present_calls == 1)
         assert(NextLifecycle.adopt_managed_grid(legacy_view) == false)
+        assert(legacy_present_calls == 0)
+        assert(legacy_grid._grid_layout[1].entry_id == "legacy")
 
         assert(NextLifecycle.mark_managed_grid(nil) == false)
         assert(NextLifecycle.prepare_grid_presentation(nil, {}) == false)

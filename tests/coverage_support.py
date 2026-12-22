@@ -7,11 +7,18 @@ import json
 import os
 from pathlib import Path
 
-from lupa import LuaRuntime as _LuaRuntime
+# Darktide runs LuaJIT with the JIT off (scripts/boot_init.lua). Newer Lua versions
+# hide real bugs: they collect weak-table cycles that LuaJIT keeps forever. LuaJIT
+# reports fewer line events, so the coverage floors are measured on lupa's default.
+if os.environ.get("BETTERINVENTORY_COVERAGE_FILE"):
+    from lupa import LuaRuntime as _LuaRuntime
+else:
+    from lupa.luajit21 import LuaRuntime as _LuaRuntime
 
 
 _RUNTIMES: list["InstrumentedLuaRuntime"] = []
 _HOOK = r"""
+if jit then jit.off() end
 __better_inventory_coverage = {}
 
 debug.sethook(function(_, line)

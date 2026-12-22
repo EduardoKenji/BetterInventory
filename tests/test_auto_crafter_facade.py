@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from lupa import LuaRuntime
+from lupa.luajit21 import LuaRuntime
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -188,6 +188,8 @@ def main() -> None:
             snapshot = function() return {job_count = 1, state = queue_state} end,
             state = function() return queue_state end,
             is_busy = function() return false end,
+            belongs_to_current_character = function() return queue_owner_current ~= false end,
+            presentation_snapshot = function() return nil end,
             clear = function() calls[#calls + 1] = "queue_clear"; return true end,
         }
         local fake_import = {
@@ -215,10 +217,10 @@ def main() -> None:
             ["auto_crafter/games_lantern/transport"] = {new = function() return {} end},
             ["auto_crafter/games_lantern/transport_win"] = {spawn = ok_fn},
             ["auto_crafter/games_lantern/transport_wine"] = {spawn = ok_fn},
-            ["auto_crafter/games_lantern/import_controller"] = {new = function() return fake_import end},
+            ["auto_crafter/games_lantern/import_controller"] = {new = function(dependencies) import_dependencies = dependencies return fake_import end},
             ["auto_crafter/darktide/panel"] = {
                 configure = ok_fn,
-                new = function(dependencies) panel_dependencies = dependencies; return {} end,
+                new = function(dependencies) panel_dependencies = dependencies; return {attach = ok_fn, detach = ok_fn} end,
             },
             ["auto_crafter/darktide/viewport_layout"] = {panel_pivot = ok_fn},
         }
@@ -247,6 +249,47 @@ def main() -> None:
         local pasted, reason = paste()
         assert(pasted == false and reason == "auto_crafter_busy", tostring(reason))
         assert(#calls == 0, "a rejected import must not clear the queue")
+
+        -- Another operative of the same class opens Brunt: the staged queue is not theirs.
+        fake_controller.on_brunt_view_ready, fake_controller.on_view_closed = ok_fn, ok_fn
+        fake_queue.is_pre_dispatch = function() return false end
+        fake_import.is_busy = function() return false end
+        fake_import.cancel = ok_fn
+        facade.on_brunt_view_ready({})
+        assert(#calls == 0)
+        queue_owner_current = false
+        facade.on_brunt_view_ready({})
+        assert(table.concat(calls, ",") == "queue_clear,controller_clear", table.concat(calls, ","))
+        facade.on_view_closed()
+
+        -- A resumed queue shows the cost of the weapons still to craft.
+        fake_queue.snapshot = function() return {job_count = 2, state = "stopped", jobs = {{status = "complete", name = "one"}, {status = "stopped", name = "two"}}} end
+        local previewed
+        fake_controller.preview_imported_queue = function(_, build) previewed = build.jobs return {} end
+        panel_dependencies.games_lantern_cost_authority()
+        assert(#previewed == 1 and previewed[1].name == "two")
+        -- All crafted but not verified: Craft must still get a preview to run the check.
+        fake_queue.snapshot = function() return {job_count = 2, state = "stopped", jobs = {{status = "complete"}, {status = "complete"}}} end
+        panel_dependencies.games_lantern_cost_authority()
+        assert(#previewed == 2, "a finished, unverified queue became a dead end")
+        -- A refused paste keeps its reason with and without a queue.
+        fake_queue.snapshot = function() return {job_count = 0, state = "empty", jobs = {}} end
+        fake_import.paste = function() return false, "auto_crafter_busy" end
+        local accepted, refusal = panel_dependencies.games_lantern_paste()
+        assert(accepted == false and refusal == "auto_crafter_busy", tostring(refusal))
+
+        -- Refusals are shown, and a failed import in another game language names the cause.
+        local shown = {}
+        Managers = {event = {trigger = function(_, _, _, data) shown[#shown + 1] = data.line_2 end}, localization = {language = function() return game_language end}}
+        panel_dependencies.notify_import_refused("already_current")
+        panel_dependencies.notify_import_refused("auto_crafter_busy")
+        assert(shown[1] == "auto_crafter_import_already_current" and string.find(shown[2], "auto_crafter_busy", 1, true))
+        for language, hinted in pairs({en = false, ["zh-cn"] = true}) do
+            game_language = language
+            import_dependencies.report("import_failed", {reason = "melee_weapon_unavailable"})
+            assert((string.find(shown[#shown], "auto_crafter_import_english_only", 1, true) ~= nil) == hinted, language)
+        end
+        Managers = nil
         ''',
         paste_facade,
     )
@@ -275,6 +318,13 @@ def main() -> None:
         assert(notices[1] == "auto_crafter_fallback_accepted", tostring(notices[1]))
         assert(notices[2] == "auto_crafter_first_weapon_accepted", tostring(notices[2]))
         assert(string.find(notices[3], "Found matching weapon: ", 1, true) == 1, tostring(notices[3]))
+        -- A run that ends on its own always says so.
+        rep:emit("operation_quarantined", {error = "network down"})
+        assert(notices[4] == "Operation failed: network down", tostring(notices[4]))
+        rep:emit("context_exit", {reason = "GameplayStateRun_exit", run_active = true})
+        assert(string.find(notices[5], "Crafting stopped", 1, true) == 1, tostring(notices[5]))
+        rep:emit("context_exit", {reason = "GameplayStateRun_exit", run_active = false})
+        assert(#notices == 5)
         Managers = nil
 
         local rebuild = upvalue(facade.update, "rebuild_hud_lines")
@@ -561,7 +611,7 @@ def main() -> None:
                 return selected and {offer_id = selected.offerId, master_id = selected.masterId} or nil
             end,
             select_offer = function(view, wanted)
-                if not view.loaded then return false, "offer_not_in_native_store" end
+                if not view.loaded then return false, "offer_not_in_native_store", 0 end
                 if view.tab_pending then view.tab_pending = false return false, "tab_switch_pending" end
                 view.previewed = native(wanted.offer_id or wanted.offerId)
                 return true
@@ -577,7 +627,8 @@ def main() -> None:
 
         local reopened = {loaded = false, tab_pending = true}
         facade.on_brunt_view_ready(reopened)
-        facade.update(0.6)
+        -- However long the store takes to load.
+        for _ = 1, 20 do facade.update(0.6) end
         assert(controller:snapshot().search.running == true, "a loading Brunt must not stop the run: " .. tostring(controller:snapshot().phase))
         -- The store fetch settles on the first offer; the run's offer needs one more tab-switch frame.
         reopened.loaded = true

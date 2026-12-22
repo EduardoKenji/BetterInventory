@@ -727,6 +727,50 @@ def main() -> None:
     assert live_input_widget.content.is_writing is False
     assert customization.is_typing() is False
 
+    # A mission vote closes the inventory but not the rename popup. Closing the view
+    # removes the popup, and a late Confirm neither crashes on the destroyed view
+    # nor replaces the saved name with an empty one.
+    lua.execute(
+        """
+        removed_popups = {}
+        Managers.event = {
+            trigger = function(self, event_name, value, callback)
+                if event_name == "event_remove_ui_popup" then
+                    table.insert(removed_popups, value)
+                    return
+                end
+                capture_popup(self, event_name, value)
+                if callback then callback(77) end
+            end,
+        }
+        function destroyed_view()
+            return setmetatable({__deleted = true}, {__index = function(_, key)
+                error("Cannot access property " .. tostring(key) .. " on destroyed object")
+            end})
+        end
+        """
+    )
+    touching_layout = lua.eval(
+        "{apply_weapon_information_customization = function() end, refresh_item_customization = function(_, widget) assert(widget == nil) end}"
+    )
+    closing_context = lua.eval("function(source) return table.clone(source) end")(context)
+    customization.update(mod, context.gear_id, lua.table_from({"name": "Old Faithful"}))
+    assert customization.show_name_editor(mod, closing_context, touching_layout) is True
+    customization.on_view_closed(mod)
+    assert list(globals_.removed_popups.values()) == [77]
+    closing_context.view = globals_.destroyed_view()
+    globals_.captured_popup.options[1].callback()
+    assert customization.get(mod, context.gear_id).name == "Old Faithful"
+    assert customization.show_color_picker(mod, "name", closing_context, touching_layout) is True
+    globals_.captured_popup.options[1].callback()
+    # Hadron's rename never reports its view closing, so the text field is still there.
+    closing_context.view = globals_.destroyed_view()
+    assert customization.show_name_editor(mod, closing_context, touching_layout) is True
+    globals_.captured_popup.options[1].callback()
+    customization.update(mod, context.gear_id, lua.table_from({"name": "", "name_color": False}))
+    customization.on_view_closed(mod)
+    lua.execute("Managers.event = { trigger = capture_popup }")
+
     # If Darktide cannot open the popup, typing state is rolled back.
     lua.execute("Managers.event = nil")
     assert customization.show_name_editor(mod, context, lua.table_from({})) is False

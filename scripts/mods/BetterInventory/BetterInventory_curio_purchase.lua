@@ -207,7 +207,8 @@ local function revalidate_and_purchase(mod, token, captured, on_purchase_dispatc
 		end
 
 		return fetch_target_wallet(current):next(function(wallet)
-			if not context_is_current(mod, token) then
+			-- The operative can be unticked while the wallet is being read.
+			if not context_is_current(mod, token) or not profile_is_enabled(mod, captured.profile) then
 				return
 			end
 

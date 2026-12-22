@@ -123,6 +123,29 @@ def main() -> None:
     assert failure_payload["timeout_reason"] == "attempt_limit"
     assert abs(float(failure_payload["elapsed"]) - 0.1) < 0.001
 
+    # An empty store is still loading: waiting for it uses up neither limit.
+    store_size = 0
+
+    def loading_store(_view, _offer):
+        return False, "offer_not_in_native_store", store_size
+
+    loading = module.new(lua.table_from({
+        "current_selection": wrapper(lambda _view: current),
+        "select_offer": wrapper(loading_store),
+        "view_is_valid": wrapper(lambda _view: True),
+        "max_attempts": 2,
+        "retry_interval": 0.1,
+        "max_wait_seconds": 0.3,
+    }))
+    assert loading.request(loading, view, relic, "loading") is True
+    for _ in range(50):
+        loading.update(loading, view, 0.2)
+    assert loading.has_pending(loading) is True
+    store_size = 17
+    for _ in range(3):
+        loading.update(loading, view, 0.2)
+    assert loading.has_pending(loading) is False
+
     # Elapsed time provides an independent wall-clock bound without retrying
     # on every rendered frame or issuing a burst after one slow frame.
     timeout_events = []

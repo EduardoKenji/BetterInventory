@@ -139,6 +139,31 @@ def main() -> None:
         assert "-A " in source and 'USER_AGENT = "BetterInventory-Darktide-Mod (+https://' in source
         assert not any(ch in "BetterInventory-Darktide-Mod (+https://www.nexusmods.com/warhammer40kdarktide/mods/1144)" for ch in "%'\"&|<>^")
     for adapter_module, line_endings in ((windows_adapter, "\r\n"), (wine_adapter, "\n")):
+        if adapter_module == windows_adapter:
+            # cmd.exe reads the batch file in another code page, so no path that holds
+            # the user's name may appear in it.
+            lua.execute(
+                """
+                written = {}
+                native_getenv = os.getenv
+                os.getenv = function(name)
+                    if name == "TEMP" then return "C:\\\\Users\\\\J\\246rg 50%off" end
+                    return native_getenv(name)
+                end
+                Mods = {lua = {io = {
+                    open = function(path, mode)
+                        if mode ~= "wb" then return nil end
+                        written[path:match("%.(%w+)$")] = ""
+                        return {write = function(_, ...) local key = path:match("%.(%w+)$") written[key] = written[key] .. table.concat({...}) end, close = function() end}
+                    end,
+                    popen = function() return {read = function() return "42" end, close = function() end} end,
+                }}}
+                """
+            )
+            assert adapter_module.spawn("https://darktide.gameslantern.com/builds/00000000-0000-0000-0000-000000000000", 1, 1000) is not None
+            assert lua.eval('written.bat:find("rg 50", 1, true) == nil and written.bat:find("pushd \\"%~dp0\\"", 1, true) ~= nil')
+            assert lua.eval('written.ps1:find("rg 50", 1, true) ~= nil')
+            lua.execute("os.getenv = native_getenv Mods = nil")
         status, content_type, effective_url = adapter_module._test.parse_status_text(
             line_endings.join(("200", "text/html; charset=utf-8", url + "/safe-build-slug"))
         )

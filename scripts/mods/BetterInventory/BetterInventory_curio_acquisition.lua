@@ -288,7 +288,7 @@ local function backend_ready()
 		return false
 	end
 
-	return type(backend.interfaces) == "table" and type(backend.interfaces.store) == "table" and type(backend.interfaces.wallet) == "table" and data_service and data_service.profiles and data_service.store
+	return type(backend.interfaces) == "table" and type(backend.interfaces.store) == "table" and type(backend.interfaces.wallet) == "table" and type(backend.interfaces.characters) == "table" and data_service and data_service.gear and data_service.store
 end
 
 local function application_time()
@@ -569,6 +569,7 @@ CurioStore.configure({
 	cache_profiles = cache_profiles,
 	call_promise = call_promise,
 	character_name = character_name,
+	characters_interface = CurioProfiles.characters_interface,
 	context_is_current = context_is_current,
 	count_exclusion = count_exclusion,
 	error_text = error_text,
@@ -579,6 +580,7 @@ CurioStore.configure({
 	new_scan_diagnostics = new_scan_diagnostics,
 	profile_is_enabled = profile_is_enabled,
 	profile_label = profile_label,
+	profiles_from_characters = CurioProfiles.profiles_from_characters,
 	rejected = rejected,
 	rotation_pending = rotation_pending,
 	sane_rotation_boundary = sane_rotation_boundary,
@@ -1518,6 +1520,8 @@ CurioAcquisition.on_setting_changed = function(mod, setting_id)
 		state.completed = true
 		state.scheduled = false
 		state.started = false
+		-- The idle rescan needs a boundary; a cancelled first scan never recorded one.
+		state.rotation_boundary_ms = state.rotation_boundary_ms or fallback_rotation_boundary(server_time())
 	end
 end
 

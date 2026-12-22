@@ -13,6 +13,9 @@ local OWNED_UNAVAILABLE_MATERIAL_REPLACEMENTS = {
 local EQUIPPED_HIGHLIGHT_STYLE_PREFIX = "better_inventory_equipped_highlight"
 local NEW_ITEM_HIGHLIGHT_STYLE_PREFIX = "better_inventory_new_item_highlight"
 local GUARDED_MARKER = "better_inventory_material_guarded"
+-- UIWidget copies only the pass fields it knows, so the marker is lost on real cards;
+-- their guarded functions are recognized by identity instead of being wrapped again.
+local guarded_functions = setmetatable({}, { __mode = "k" })
 local WARNING_MARKER_PREFIX = "better_inventory_invalid_material_warning_"
 
 local function valid_material_reference(value)
@@ -107,7 +110,7 @@ local function guard_pass(mod, pass, explicit_fallback)
 		return static_replacement ~= nil
 	end
 
-	if pass[GUARDED_MARKER] then
+	if pass[GUARDED_MARKER] or pass.change_function and guarded_functions[pass.change_function] then
 		return static_replacement ~= nil
 	end
 
@@ -135,6 +138,8 @@ local function guard_pass(mod, pass, explicit_fallback)
 			repair_dynamic_material(mod, content, value_id, fallback, allow_owned_replacement)
 		end
 	end
+
+	guarded_functions[pass.change_function] = true
 
 	return true
 end

@@ -414,6 +414,7 @@ Blueprints.configure_native_item_blueprint = function(mod, item_blueprint, grid_
 		global_store = global_store,
 		store_item = store_item,
 		character_overview = configuration.character_overview,
+		slot_kind = configuration.slot_kind,
 		weapon_modifier_stats_enabled = weapon_modifier_stats_enabled and not character_overview_dump_stat_only,
 	})
 	MaterialSafety.guard_blueprint(mod, item_blueprint)
@@ -584,9 +585,12 @@ Blueprints.configure_item_blueprint = function(mod, item_blueprint, grid_width, 
 	local show_pattern_mark = setting(mod, "show_pattern_mark", false)
 
 	if sub_display_name then
+		-- The rarity rating uses the same row, as in the single-column card.
+		local show_curio_sub_name = show_curio_quality and not detailed_curio_profile and RarityRating.item_mode(mod, "curio", configuration) == RarityRating.MODE_OFF
+
 		sub_display_name.visibility_function = function(content)
 			if content_is_curio(content) then
-				return show_curio_quality and not detailed_curio_profile
+				return show_curio_sub_name
 			end
 
 			return content_is_weapon(content) and show_pattern_mark

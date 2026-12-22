@@ -64,6 +64,10 @@ def main() -> None:
         end
 
         TestPromise = {}
+        target_archetype = {
+            name = "psyker",
+            archetype_name = "loc_class_psyker_name",
+        }
 
         local function is_promise(value)
             return type(value) == "table" and value.__test_promise == true
@@ -349,6 +353,8 @@ def main() -> None:
                 return {}
             elseif path == "scripts/foundation/utilities/promise" then
                 return TestPromise
+            elseif path == "scripts/settings/archetype/archetypes" then
+                return {psyker = target_archetype}
             elseif path == "scripts/settings/backend/store_names" then
                 return TestStoreNames
             elseif path == "scripts/settings/buff/buff_templates" then
@@ -505,10 +511,7 @@ def main() -> None:
         target_profile = {
             character_id = "target-psyker",
             name = "Research Psyker",
-            archetype = {
-                name = "psyker",
-                archetype_name = "loc_class_psyker_name",
-            },
+            archetype = target_archetype,
         }
         health_item = {
             item_type = "GADGET",
@@ -649,6 +652,19 @@ def main() -> None:
                             return TestPromise.resolved(test_storefront)
                         end,
                     },
+                    characters = {
+                        fetch = function()
+                            if profile_fetch_pending then
+                                pending_profile_promise = pending_profile_promise or TestPromise.pending()
+                                return pending_profile_promise
+                            end
+
+                            return TestPromise.resolved({
+                                {id = target_profile.character_id, name = target_profile.name, archetype = target_profile.archetype.name},
+                                {id = "future", name = "Unknown Class", archetype = "not_in_this_build"},
+                            })
+                        end,
+                    },
                     wallet = {
                         account_wallets = function()
                             return TestPromise.resolved({})
@@ -679,16 +695,14 @@ def main() -> None:
             },
             data_service = {
                 profiles = {
+                    -- A failure in here sends the real game to the title screen.
                     fetch_all_profiles = function()
-                        if profile_fetch_pending then
-                            pending_profile_promise = pending_profile_promise or TestPromise.pending()
-                            return pending_profile_promise
-                        end
-
-                        return TestPromise.resolved({
-                            profiles = {target_profile},
-							gear = profile_gear,
-                        })
+                        error("the buyer must not use the native profile fetch")
+                    end,
+                },
+                gear = {
+                    fetch_gear = function()
+                        return TestPromise.resolved(profile_gear)
                     end,
                 },
                 store = {
@@ -1868,7 +1882,7 @@ def main() -> None:
     # double attempts to resolve it after cancellation.
     pending_profile_promise.resolve(
         pending_profile_promise,
-        lua.table_from({"profiles": lua.table_from([])}),
+        lua.table_from([]),
     )
     assert module.active_read_request_count() == 0
     globals_.profile_fetch_pending = False
@@ -2261,15 +2275,15 @@ def main() -> None:
     lua.execute("Managers.event.trigger = real_event_trigger")
 
     # A hub entry with a scheduled pass fetches the account roster once: the
-    # scan caches it, so entry discovery must not duplicate fetch_all_profiles.
+    # scan caches it, so entry discovery must not duplicate the character read.
     lua.execute(
         """
         storefront_hook = function() return {data = {personal = {}}} end
-        real_fetch_all_profiles = Managers.data_service.profiles.fetch_all_profiles
+        real_characters_fetch = Managers.backend.interfaces.characters.fetch
         profile_fetch_count = 0
-        Managers.data_service.profiles.fetch_all_profiles = function(...)
+        Managers.backend.interfaces.characters.fetch = function(...)
             profile_fetch_count = profile_fetch_count + 1
-            return real_fetch_all_profiles(...)
+            return real_characters_fetch(...)
         end
         """
     )
@@ -2282,7 +2296,7 @@ def main() -> None:
     module.cancel()
     lua.execute(
         """
-        Managers.data_service.profiles.fetch_all_profiles = real_fetch_all_profiles
+        Managers.backend.interfaces.characters.fetch = real_characters_fetch
         storefront_hook = nil
         """
     )
@@ -2375,6 +2389,52 @@ def main() -> None:
     assert globals_.fetched_store_count - store_fetches_before_failure > 3
     module.cancel()
     globals_.storefront_hook = None
+
+    # Changing a filter during the very first scan cancels it before any rotation
+    # boundary is known. The buyer must still scan again after the next refresh.
+    settings.automatic_curio_target_mode = "classes"
+    globals_.health_item.level = 419
+    lua.execute("test_mod:set('_automatic_curio_rotation_history', nil)")
+    first_use = lua.execute(MODULE_PATH.read_text(encoding="utf-8"), name=str(MODULE_PATH))
+    globals_.first_use = first_use
+    lua.execute(
+        """
+        storefront_hook = function()
+            storefront_hook = nil
+            first_use.on_setting_changed(test_mod, "automatic_curio_minimum_item_level")
+            return test_storefront
+        end
+        """
+    )
+    first_use.begin_morningstar_pass(globals_.test_mod)
+    first_use.update(globals_.test_mod, 6, False)
+    purchases_before_refresh = globals_.purchase_count
+    fetches_after_cancel = globals_.fetched_store_count
+    globals_.server_clock = (int(globals_.server_clock) // 3600000 + 1) * 3600000 + 5000
+    set_storefront_boundary((int(globals_.server_clock) // 3600000 + 1) * 3600000)
+    for _ in range(12):
+        globals_.server_clock += 1000
+        first_use.update(globals_.test_mod, 1, False)
+    assert globals_.fetched_store_count > fetches_after_cancel, "the buyer stayed silent"
+    assert globals_.purchase_count == purchases_before_refresh + 1
+
+    # Unticking the operative while its wallet is being read stops the purchase.
+    settings.automatic_curio_target_mode = "characters"
+    globals_.server_clock = (int(globals_.server_clock) // 3600000 + 1) * 3600000 + 5000
+    set_storefront_boundary((int(globals_.server_clock) // 3600000 + 1) * 3600000)
+    lua.execute(
+        """
+        wallet_hook = function() first_use.set_character_enabled(test_mod, "target-psyker", false) end
+        """
+    )
+    wallet_reads = globals_.wallet_request_count
+    for _ in range(12):
+        globals_.server_clock += 1000
+        first_use.update(globals_.test_mod, 1, False)
+    assert globals_.wallet_request_count > wallet_reads
+    assert globals_.purchase_count == purchases_before_refresh + 1, "bought for an unticked operative"
+    first_use.set_character_enabled(globals_.test_mod, "target-psyker", True)
+    first_use.cancel()
 
     print("BetterInventory automatic Curio acquisition tests passed.")
 

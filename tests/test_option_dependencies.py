@@ -143,6 +143,23 @@ def main() -> None:
     assert entries.inventory_options_panel_width.disabled_by[1] == "option_requires_inventory_options_widget"
     assert entries.inventory_options_controller_focus_keybind.disabled is False
 
+    # A greyed GlobalStore row names the switch that really blocks it.
+    store_ids = ("global_store_single_column_modifier_horizontal_position", "global_store_character_photo_size_percent")
+    harness = build(lua, module, store_ids)
+    single_column, photo_size = (harness.entries[option_id] for option_id in store_ids)
+    for grid, integration, single_column_reason, photo_reason in (
+        (True, True, "option_requires_single_column_mode", None),
+        (True, False, "option_requires_global_store_integration", "option_requires_global_store_integration"),
+        (False, True, None, None),
+        (False, False, "option_requires_global_store_integration", "option_requires_global_store_integration"),
+    ):
+        harness.settings.enable_grid_layout = grid
+        harness.settings.enable_global_store_integration = integration
+        harness.instance.refresh_option_dependencies()
+        for entry, reason in ((single_column, single_column_reason), (photo_size, photo_reason)):
+            assert entry.disabled is (reason is not None), (grid, integration)
+            assert reason is None or entry.disabled_by[1] == reason, (grid, integration, entry.disabled_by[1])
+
     # Single source of truth: every row the refresh can grey is in the bound
     # list, and the bound list is exactly what the rule table declares.
     tracked = list(instance.TRACKED_SETTING_IDS.values())

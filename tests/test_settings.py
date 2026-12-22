@@ -349,6 +349,10 @@ def main() -> None:
 		}
 		test_modify_view = {
 			present_grid_layout = function() end,
+			cb_on_favorite_pressed = function() end,
+		}
+		test_marks_vendor_view = {
+			present_grid_layout = function() end,
 		}
 		test_view_element_grid = {
 			_create_entry_widget_from_config = function() end,
@@ -474,6 +478,8 @@ def main() -> None:
 				captured_grid_present_hook = callback
 			elseif target == test_modify_view and method == "present_grid_layout" then
 				captured_modify_present_hook = callback
+			elseif target == test_marks_vendor_view and method == "present_grid_layout" then
+				captured_melk_view_present_hook = callback
 			elseif target == test_global_store_mod and method == "cb_unset_player_icon" then
 				captured_global_store_unset_hook = callback
 			end
@@ -483,6 +489,8 @@ def main() -> None:
 			assert(type(target) == "table" or type(target) == "string", "safe hook target must never be nil")
 			if target == test_inventory_weapons_view and method == "cb_on_favorite_pressed" then
 				captured_runtime_favorite_hook = callback
+			elseif target == test_modify_view and method == "cb_on_favorite_pressed" then
+				captured_hadron_favorite_hook = callback
 			elseif target == test_inventory_weapons_view and method == "_equip_item" then
 				captured_runtime_equip_hook = callback
 			elseif target == test_inventory_weapons_view and method == "on_exit" then
@@ -529,6 +537,8 @@ def main() -> None:
 				return test_view_element_grid
 			elseif path == "scripts/ui/views/crafting_mechanicus_modify_view/crafting_mechanicus_modify_view" then
 				return test_modify_view
+			elseif path == "scripts/ui/views/marks_vendor_view/marks_vendor_view" then
+				return test_marks_vendor_view
 			elseif path == "scripts/managers/ui/ui_widget" then
 				return test_ui_widget or {}
 			end
@@ -626,6 +636,16 @@ def main() -> None:
     settings = globals_.settings
     assert globals_.runtime_dependencies.InventoryWeaponsView is not None
     assert globals_.captured_runtime_favorite_hook is not None
+    lua.execute(
+        """
+        local previous = test_features.search_invalidate_all
+        local refreshed
+        test_features.search_invalidate_all = function(view) refreshed = view end
+        captured_hadron_favorite_hook("hadron")
+        assert(refreshed == "hadron", "Hadron favorites must refresh the search")
+        test_features.search_invalidate_all = previous
+        """
+    )
     assert globals_.captured_runtime_equip_hook is not None
     assert globals_.captured_runtime_inventory_exit_hook is not None
     assert globals_.captured_runtime_grid_materials_hook is not None
@@ -1221,6 +1241,20 @@ def main() -> None:
         captured_global_store_unset_hook(test_global_store_mod.cb_unset_player_icon, test_global_store_mod, {content = {}}, "view_renderer")
         assert(global_store_calls[4] == "unset" and #global_store_calls == 4)
         test_ui_widget = nil
+
+        -- A closed GlobalStore view must be collectable: a grid references its own cards.
+        local closed_grids = setmetatable({}, {__mode = "k"})
+        for _ = 1, 5 do
+            local card = {content = {}, style = {}, passes = {}}
+            local grid = {
+                _parent = {__class_name = "CreditsVendorView", _optional_store_service = "get_all_characters_store_custom"},
+                _widgets_by_entry_id = {card},
+            }
+            captured_grid_widget_hook(function() return card, {} end, grid, {}, "test", "pressed", "right_pressed", "double_pressed")
+            closed_grids[grid] = true
+        end
+        collectgarbage() collectgarbage()
+        assert(next(closed_grids) == nil, "closed GlobalStore grids stay in memory")
         """
     )
 
@@ -1250,6 +1284,27 @@ def main() -> None:
     assert globals_.captured_blueprint_configuration.image_layout_context == "armoury"
     assert globals_.captured_blueprint_configuration.store_item is True
     assert globals_.captured_blueprint_configuration.mixed_item_grid is True
+
+    # The usual path goes through MarksVendorView's own present hook first; it must
+    # keep both kinds' rating rows as well.
+    globals_.captured_blueprint_configuration = None
+    melk_view.test_blueprints = lua.table_from(
+        {"store_item": lua.table_from({"pass_template": lua.table_from({})})}
+    )
+    melk_view._item_grid = lua.table_from({"_parent": melk_view})
+    globals_.captured_melk_view_present_hook(
+        lua.eval(
+            """function(view, layout)
+                return captured_grid_present_hook(function() end, view._item_grid, layout, view.test_blueprints)
+            end"""
+        ),
+        melk_view,
+        lua.table_from({}),
+        None,
+    )
+    assert globals_.captured_blueprint_configuration.melk_limited is True
+    assert globals_.captured_blueprint_configuration.mixed_item_grid is True
+    melk_view._item_grid = melk_grid
 
     # Darktide reuses live card widgets when all entry IDs still resolve. That
     # path must keep the exact native blueprint table and avoid a full clone on
@@ -3242,7 +3297,7 @@ def main() -> None:
     defaults = {}
     setting_ids = set()
 
-    assert data.version == "4.0.0"
+    assert data.version == "4.0.1"
 
     gradient_name = localization["mod_name"]["en"]
     assert gradient_name.startswith("{#color(174,239,105)}B")
@@ -4295,6 +4350,39 @@ def main() -> None:
     assert fallback.decorated is True
     assert fallback.reused == "native" and fallback.reused_count == 2
     assert fallback.reused_args == "grid,layout,blueprints,a,b"
+
+    # DMF's io_dofile runs a file once per importer. Bootstrap must share one
+    # instance per load, retry a failed file, and start clean on the next load.
+    lua.execute("failing_modules = {}")
+    lua.execute(
+        """
+        load_counts = {}
+        test_mod._better_inventory_dmf_io_dofile = function(_, path)
+            load_counts[path] = (load_counts[path] or 0) + 1
+            return path ~= "broken" and {path = path}
+        end
+        """
+    )
+    loader_source = MAIN_PATH.read_text(encoding="utf-8")
+    loader_source = loader_source[: loader_source.index("-- MaxStatMark hooks")]
+    lua.execute(loader_source, name=str(MAIN_PATH))
+    lua.execute(
+        """
+        local first = test_mod:io_dofile("shared")
+        assert(first.path == "shared" and test_mod:io_dofile("shared") == first)
+        assert(load_counts.shared == 1, "a second importer must not run the file again")
+        assert(test_mod:io_dofile("broken") == false and test_mod:io_dofile("broken") == false)
+        assert(load_counts.broken == 2, "a failed load must stay retryable")
+        previous_shared = first
+        """
+    )
+    lua.execute(loader_source, name=str(MAIN_PATH))
+    lua.execute(
+        """
+        assert(test_mod:io_dofile("shared") ~= previous_shared, "a new load must not reuse old modules")
+        assert(load_counts.shared == 2)
+        """
+    )
 
     print("BetterInventory live setting synchronization tests passed.")
 

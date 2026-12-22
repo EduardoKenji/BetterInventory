@@ -512,6 +512,7 @@ SearchIndex.new = function(dependencies)
 	return {
 		cache = weak_key_table(),
 		dependencies = dependencies,
+		epoch = 1,
 		generation = 1,
 		maximum_projected_bytes = tonumber(dependencies.max_projected_bytes) or DEFAULT_MAX_PROJECTED_BYTES,
 		metrics = {
@@ -535,7 +536,7 @@ SearchIndex.project = function(index, value, context)
 	-- and explicit invalidation still take the full fingerprint path, while the
 	-- keystroke scan reuses the already validated immutable projection without
 	-- allocating a parts table and concatenated fingerprint for every item.
-	if cached and context and context.trust_cache == true then
+	if cached and context and context.trust_cache == true and cached.epoch == index.epoch then
 		index.metrics.hits = index.metrics.hits + 1
 		return cached.record, true
 	end
@@ -548,6 +549,7 @@ SearchIndex.project = function(index, value, context)
 	end
 
 	if cached and cached.fingerprint == current_fingerprint then
+		cached.epoch = index.epoch
 		index.metrics.hits = index.metrics.hits + 1
 		return cached.record, true
 	end
@@ -560,6 +562,7 @@ SearchIndex.project = function(index, value, context)
 	end
 
 	index.cache[item] = {
+		epoch = index.epoch,
 		fingerprint = current_fingerprint,
 		record = record,
 	}
@@ -576,6 +579,18 @@ SearchIndex.invalidate = function(index, value)
 	end
 
 	index.cache[item] = nil
+
+	return true
+end
+
+-- An equip, favorite or rename may have changed any item. Keep the records, but
+-- check each one's fingerprint before trusting it again.
+SearchIndex.recheck_all = function(index)
+	if type(index) ~= "table" then
+		return false
+	end
+
+	index.epoch = index.epoch + 1
 
 	return true
 end

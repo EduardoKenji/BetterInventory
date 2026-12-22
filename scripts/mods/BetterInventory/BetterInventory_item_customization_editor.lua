@@ -28,10 +28,32 @@ Editor.configure = function(customization, name_it, store)
 	DEFAULT_BACKGROUND_COLOR = Store.default_background_color or DEFAULT_BACKGROUND_COLOR
 	MAX_NAME_LENGTH = Store.max_name_length or MAX_NAME_LENGTH
 end
+local active_popup_id
+
 local function popup(context)
 	local event_manager = Managers and Managers.event
 
-	return event_manager and type(event_manager.trigger) == "function" and pcall(event_manager.trigger, event_manager, "event_show_ui_popup", context) or false
+	active_popup_id = nil
+
+	return event_manager and type(event_manager.trigger) == "function" and pcall(event_manager.trigger, event_manager, "event_show_ui_popup", context, function(popup_id)
+		active_popup_id = popup_id
+	end) or false
+end
+
+-- Popups outlive views: a mission vote closes the inventory but not its rename popup.
+local function remove_popup()
+	local event_manager = Managers and Managers.event
+
+	if active_popup_id and event_manager and type(event_manager.trigger) == "function" then
+		pcall(event_manager.trigger, event_manager, "event_remove_ui_popup", active_popup_id)
+	end
+
+	active_popup_id = nil
+end
+
+-- Any read of a destroyed Darktide object raises, so look without its metatable.
+local function is_destroyed(view)
+	return type(view) == "table" and (rawget(view, "__deleted") == true or rawget(view, "_destroyed") == true)
 end
 
 local function literal_button(text, callback, small, close_on_pressed)
@@ -97,6 +119,11 @@ end
 local function refresh_item(mod, layout, context, refresh_name)
 	if not context then
 		return
+	end
+
+	if is_destroyed(context.view) then
+		context.view = nil
+		context.widget = nil
 	end
 
 	local record = Customization.get(mod, context.gear_id)
@@ -581,7 +608,15 @@ local function show_name_editor(mod, context, layout)
 		description_text_unlocalized = NAME_EDITOR_DESCRIPTION,
 		options = {
 			literal_button("Confirm", function()
-				local value = input_widget and input_widget.content and input_widget.content.input_text or ""
+				local input = input_widget and input_widget.content
+
+				-- Without the text field there is no new name; saving "" would erase the old one.
+				if not input then
+					return
+				end
+
+				local value = input.input_text or ""
+
 				close_input(mod)
 				Customization.update(mod, context.gear_id, { name = value, character_id = context.character_id })
 				refresh_item(mod, layout, context, true)
@@ -800,6 +835,7 @@ Editor.clear_pending = function()
 end
 Editor.release_view = function(mod)
 	pending_action = nil
+	remove_popup()
 	close_input(mod)
 end
 Editor.run_pending = function()

@@ -4,11 +4,13 @@ function InventoryWorkflow.install(self, services)
 	local candidate_matches_stat_targets = services.candidate_matches_stat_targets
 	local candidate_stat = services.candidate_stat
 	local candidate_stat_target_distance = services.candidate_stat_target_distance
+	local has_pending_trait_replacement = services.has_pending_trait_replacement
 	local has_trait_targets = services.has_trait_targets
 	local operation_context_valid = services.operation_context_valid
 	local operation_report = services.operation_report
 	local pending_deferred_count = services.pending_deferred_count
 	local pending_fodder_reaches_target = services.pending_fodder_reaches_target
+	local planner_config = services.planner_config
 	local same_trait = services.same_trait
 	local setting = services.setting
 	local track_purchased_spare = services.track_purchased_spare
@@ -87,8 +89,37 @@ function InventoryWorkflow.install(self, services)
 		return "new"
 	end
 
-	function self:_find_inventory_base()
-		local search = self._search
+	-- Problems that would otherwise stop the run only after it spent dockets and
+	-- materials. An owned weapon may already be past the step that blocks a fresh one.
+	function self:_start_blocker(plan, search)
+		local base = search.acquisition_mode == "target_search" and self:_find_inventory_base(search) or nil
+		local mastery_enabled = setting("auto_crafter_level_mastery_20", true) == true
+
+		if mastery_enabled and (setting("auto_crafter_allocate_mastery_points", true) == true or setting("auto_crafter_change_perks", true) == true or setting("auto_crafter_change_blessings", true) == true) then
+			local targets, target_error = self:_phase4_targets(base or {}, search)
+
+			if not targets then
+				return target_error
+			end
+
+			local level = base and tonumber(base.expertise_level) or 0
+
+			if setting("auto_crafter_upgrade_expertise_500", true) ~= true and level < MAX_EXPERTISE_LEVEL and (has_pending_trait_replacement(base and base.perks, targets.perks) or has_pending_trait_replacement(base and base.traits, targets.traits)) then
+				return "perk and blessing changes need item level 500: enable the level 500 upgrade or set the targets to Keep"
+			end
+		end
+
+		local shortage = plan.preflight and plan.preflight.material_shortage
+
+		if shortage and (not base or self._planner.owned_weapon_shortage(self._snapshot, planner_config(), base)) then
+			return shortage
+		end
+
+		return nil
+	end
+
+	function self:_find_inventory_base(search)
+		search = search or self._search
 
 		if not search or setting("auto_crafter_reuse_inventory_base", true) ~= true then
 			return nil
@@ -188,7 +219,7 @@ function InventoryWorkflow.install(self, services)
 				steps = steps + 1
 			end
 
-			local targets = self:_phase4_targets(candidate)
+			local targets = self:_phase4_targets(candidate, search)
 
 			if type(targets) == "table" then
 				for index = 1, 2 do

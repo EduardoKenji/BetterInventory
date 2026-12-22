@@ -138,6 +138,15 @@ function SelectionCoordinator.new(dependencies)
 		pending.last_error = ok and tostring(selection_error or "selection unavailable") or tostring(selected)
 		pending.last_detail = selection_detail
 
+		-- An empty store is still loading. The limits cover choosing from a loaded one;
+		-- closing the view cancels the request.
+		if selection_error == "offer_not_in_native_store" and selection_detail == 0 then
+			pending.attempts = 0
+			pending.elapsed = 0
+
+			return false
+		end
+
 		if pending.attempts >= self._max_attempts then
 			return fail_pending(pending, "attempt_limit")
 		end

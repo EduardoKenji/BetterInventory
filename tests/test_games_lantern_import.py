@@ -51,6 +51,11 @@ def main() -> None:
     model = parser.parse(html)
     assert model is not None
     assert model["parser_contract_version"] == "games_lantern_html_v1"
+    # A broken or hostile page must not freeze the game.
+    for fragment in ("<title", "By</", "<link", "<link rel "):
+        started = time.perf_counter()
+        assert parser.parse(html + fragment * (64 * 1024 // len(fragment))) is not None
+        assert time.perf_counter() - started < 1, fragment
     assert model["source_archetype"] == "psyker"
     assert model["source_uuid"] is None
     assert len(model["weapons"]) == 2

@@ -1590,8 +1590,14 @@ def main() -> None:
     assert features.flush_inventory_resort(mod, layout, sortable_view) is True and features.flush_inventory_resort(mod, layout, melee_view) is True
     assert sortable_view.resorted is True and melee_view.resorted is True
 
+    # Panel toggles bypass on_setting_changed, so an active search must be told here.
+    refreshed_settings = []
+    previous_search_refresh = features.search_settings_changed
+    features.search_settings_changed = lua.eval("function(f) return function(id) f(id) end end")(refreshed_settings.append)
     mod.settings.prioritize_equipped_favorites = True
     features.sync_inventory_sort_setting(mod, layout)
+    features.search_settings_changed = previous_search_refresh
+    assert refreshed_settings == ["prioritize_equipped_favorites"]
     assert sortable_view._widgets_by_name[toggle_id].content.checked is True
     assert melee_view._widgets_by_name[toggle_id].content.checked is True
 
@@ -3827,7 +3833,9 @@ def main() -> None:
     assert globals_.automatic_cache_invalidation_count == 0
     assert features.morningstar_auto_discard_is_busy(mod) is True
     # An open inventory can hold equips that are not saved to the profile yet,
-    # so the pass waits instead of judging items by the saved loadout.
+    # so the pass waits instead of judging items by the saved loadout. Closing it
+    # only starts the save, so the delay starts again instead of continuing.
+    features.update_morningstar_auto_discard(mod, 4.5)
     globals_.automatic_inventory_open = True
     features.update_morningstar_auto_discard(mod, 30)
     assert globals_.automatic_fetch_count == 0
@@ -3928,7 +3936,13 @@ def main() -> None:
     assert globals_.automatic_pending_delete is not None
     globals_.fail_automatic_delete()
     assert features.morningstar_auto_discard_is_busy(mod) is False
+    # Auto Crafter must not re-arm this visit's finished pass: a second one would
+    # delete the weapons the run bought and kept.
+    fetch_count_before_run = globals_.automatic_fetch_count
     assert features.defer_morningstar_auto_discard_for_account_operation(mod) is True
+    assert features.morningstar_auto_discard_is_busy(mod) is False
+    features.update_morningstar_auto_discard(mod, 30)
+    assert globals_.automatic_fetch_count == fetch_count_before_run
     mod.settings.quick_discard_mode = "automatic"
     globals_.automatic_defer_delete = False
     features.cancel_morningstar_auto_discard()

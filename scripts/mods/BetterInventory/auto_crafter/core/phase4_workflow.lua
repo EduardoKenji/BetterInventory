@@ -73,9 +73,10 @@ function Phase4Workflow.install(self, services)
 		return nil
 	end
 
-	function self:_phase4_targets(item)
+	function self:_phase4_targets(item, search)
 		local imported_job = self._run_imported_job or self._imported_job
-		local catalog = imported_job and imported_job.catalog or self._search and self._search.catalog or self._catalog
+		search = search or self._search
+		local catalog = imported_job and imported_job.catalog or search and search.catalog or self._catalog
 		local mastery_enabled = setting("auto_crafter_level_mastery_20", true) == true
 		local allocate_mastery = mastery_enabled and setting("auto_crafter_allocate_mastery_points", true) == true
 		local change_perks = mastery_enabled and setting("auto_crafter_change_perks", true) == true

@@ -7,6 +7,7 @@ local caches = get_mod("BetterInventory")._better_inventory_layout_content_cache
 
 if not caches then
 	caches = {
+		descriptions = {},
 		no_customization = {},
 		projected = setmetatable({}, { __mode = "k" }),
 		tracked = setmetatable({}, { __mode = "k" }),
@@ -171,8 +172,24 @@ local WEAPON_MODIFIER_LABELS = {
 Content.clear_runtime_caches = function()
 	-- Darktide's gear service can keep item tables alive for the process lifetime,
 	-- so weak keys alone do not retire projected records after their UI closes.
+	caches.descriptions = {}
 	caches.projected = setmetatable({}, { __mode = "k" })
 	caches.tracked = setmetatable({}, { __mode = "k" })
+end
+
+-- 500 weapons ask for 2,000 trait descriptions but only about 45 different ones.
+Content.trait_description = function(trait_item, entry)
+	local key = entry.id .. "|" .. tostring(entry.rarity) .. "|" .. tostring(entry.value)
+	local description = caches.descriptions[key]
+
+	if description == nil then
+		local ok, value = pcall(Items.trait_description, trait_item, entry.rarity, entry.value)
+
+		description = ok and type(value) == "string" and Content.single_line_text(value) or ""
+		caches.descriptions[key] = description
+	end
+
+	return description
 end
 
 Content.invalidate_item_customization_tracking = function()
@@ -901,6 +918,16 @@ local function curio_secondary_color(mod, trait_id)
 	}
 end
 
+-- The required terms are English. Chinese is the only other language with short labels,
+-- so there the trait id decides alone; elsewhere the game's own text stays.
+local function game_text_is_chinese()
+	local managers = rawget(_G, "Managers")
+	local localization = managers and managers.localization
+	local ok, language = pcall(localization and localization.language or function() end, localization)
+
+	return ok and language == "zh-cn"
+end
+
 local function compact_curio_description(mod, data, compression_mode)
 	local definition = data and COMPACT_CURIO_LABELS[data.id]
 	local description = data and data.description
@@ -909,13 +936,19 @@ local function compact_curio_description(mod, data, compression_mode)
 		return description or ""
 	end
 
-	for i = 1, #definition.required_terms do
-		if not string.find(description, definition.required_terms[i], 1, true) then
-			return description
-		end
-	end
+	local amount
 
-	local amount = string.match(description, "^%s*([^%s]+)")
+	if game_text_is_chinese() then
+		amount = string.match(description, "[%+%-]?[0-9]+%.?[0-9]*%%?")
+	else
+		for i = 1, #definition.required_terms do
+			if not string.find(description, definition.required_terms[i], 1, true) then
+				return description
+			end
+		end
+
+		amount = string.match(description, "^%s*([^%s]+)")
+	end
 
 	if not amount then
 		return description

@@ -2101,6 +2101,7 @@ def main() -> None:
 				auto_crafter_change_blessings = true,
 				auto_crafter_consecrate_transcendent = true,
 				auto_crafter_level_mastery_20 = true,
+				auto_crafter_upgrade_expertise_500 = true,
 			})
 			CurrentOffer = raw_offer()
 			local controller = Controller.new({backend = backend, planner = Planner, context = context(), settings = settings, reporter = reports(), get_selected_offer = function() return CurrentOffer end})
@@ -3765,6 +3766,71 @@ def main() -> None:
 			assert(controller._probe_scheduled ~= true and controller._phase == "purchase_search" and controller._last_error == "kept")
 			assert(controller:on_setting_changed("auto_crafter_read_only_probe") == true)
 			assert(controller._probe_scheduled == true)
+		end
+
+		-- Runs that can only fail after spending are refused before the first purchase.
+		do
+			local function start(overrides, prepare)
+				local owned = summarized_item("owned", 5, 60)
+				owned.expertise_level, owned.equipped, owned.perks, owned.traits = 500, false, {}, {}
+				local snapshot = snapshot_with(owned)
+				snapshot.crafting_costs = {weapon = {
+					rarityUpgrade = {startCost = {}},
+					addExpertise = {startCost = {["1"] = {}, ["10"] = {}, ["20"] = {}, ["30"] = {{type = "plasteel", amount = 5}}, ["40"] = {{type = "plasteel", amount = 5}}, ["50"] = {}}},
+				}}
+				for rarity = 1, 4 do snapshot.crafting_costs.weapon.rarityUpgrade.startCost[tostring(rarity)] = {{type = "plasteel", amount = 10}} end
+				local reporter = reports()
+				local backend = {purchases = 0}
+				function backend:purchase_offer(_) self.purchases = self.purchases + 1 return pending() end
+				function backend:probe_snapshot() return pending() end
+				function backend:refresh_gear_snapshot() return pending() end
+				CurrentOffer = raw_offer()
+				local controller = Controller.new({backend = backend, planner = Planner, context = context(), reporter = reporter, settings = base_settings(overrides), get_selected_offer = function() return CurrentOffer end})
+				controller._snapshot, controller._active_view, controller._view_is_valid = snapshot, {}, true
+				controller._catalog = {available = true, trait_category = "test_category", perks = {{id = "perk-a", tier = 4}, {id = "perk-b", tier = 4}}, blessings = {}}
+				if prepare then prepare(controller, snapshot, owned) end
+				local started = controller:start_purchase_search()
+				local last = reporter.events[#reporter.events]
+				return started, last and last.kind == "mutation_blocked" and last.payload.reason or nil, controller, backend, reporter
+			end
+
+			-- Perks need a level-500 weapon: refused with the upgrade off, unless both are kept.
+			local perks = {auto_crafter_level_mastery_20 = true, auto_crafter_change_perks = true, auto_crafter_perk_1_target = "auto", auto_crafter_perk_2_target = "auto"}
+			local started, reason, _, backend = start(perks)
+			assert(started == false and string.find(reason, "need item level 500", 1, true), tostring(reason))
+			assert(backend.purchases == 0)
+			perks.auto_crafter_perk_1_target, perks.auto_crafter_perk_2_target = "keep", "keep"
+			assert(start(perks) == true)
+			-- An owned level-500 weapon is already past that step.
+			perks.auto_crafter_perk_1_target, perks.auto_crafter_reuse_inventory_base, perks.auto_crafter_buy_until_target = "auto", true, "target_search"
+			started, reason = start(perks)
+			assert(started == true, tostring(reason))
+
+			-- No perk/blessing catalogue: the run could buy and level, then never finish.
+			perks.auto_crafter_upgrade_expertise_500 = true
+			started, reason = start(perks, function(controller) controller._catalog = nil end)
+			assert(started == false and string.find(reason, "catalogue unavailable", 1, true), tostring(reason))
+
+			-- Materials: a fresh weapon is refused, an owned finished-level one is not.
+			local crafting = {auto_crafter_consecrate_transcendent = true, auto_crafter_upgrade_expertise_500 = true, auto_crafter_buy_until_target = "target_search"}
+			local function broke(_, snapshot) snapshot.wallets.currencies.plasteel = {amount = 0} end
+			started, reason = start(crafting, broke)
+			assert(started == false and string.find(reason, "insufficient plasteel", 1, true), tostring(reason))
+			crafting.auto_crafter_reuse_inventory_base = true
+			started, reason = start(crafting, broke)
+			assert(started == true, tostring(reason))
+			started, reason = start(crafting, function(controller, snapshot, owned) broke(controller, snapshot) owned.rarity = 4 end)
+			assert(started == false and string.find(reason, "insufficient plasteel", 1, true), tostring(reason))
+
+			-- A probe still in flight at the start must not time out over the healthy run.
+			local _, _, controller, _, reporter = start({}, function(controller) controller:_schedule_probe("test") controller._probe_inflight = true end)
+			assert(controller:snapshot().probe_inflight == false and controller._probe_scheduled == false)
+
+			-- Leaving the hub tells the user only when it ended a run.
+			controller:on_context_exit("GameplayStateRun_exit")
+			assert(reporter.events[#reporter.events].payload.run_active == true)
+			controller:on_context_exit("GameplayStateRun_exit")
+			assert(reporter.events[#reporter.events].payload.run_active == false)
 		end
 
 		print("Auto Crafter controller Phase 2/3/4 behavior tests passed.")

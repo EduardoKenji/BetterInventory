@@ -490,6 +490,14 @@ local function panel_mode_entry(mod, layout, view)
 	end, { "hotspot" })
 end
 
+-- Panel rows save without DMF's change event, so tell the buyer: like a change in
+-- Mod Options, it ends a pass that was started with the old filters.
+local function notify_curio_buyer(mod, setting_id)
+	if string.sub(setting_id, 1, 16) == "automatic_curio_" and curio_acquisition_provider and type(curio_acquisition_provider.on_setting_changed) == "function" then
+		curio_acquisition_provider.on_setting_changed(mod, setting_id)
+	end
+end
+
 local function panel_curio_buyer_target_mode_entry(mod, layout, view)
 	local geometry = view._better_inventory_options_panel_geometry
 
@@ -501,10 +509,7 @@ local function panel_curio_buyer_target_mode_entry(mod, layout, view)
 			local mode = mod:get("automatic_curio_target_mode") ~= "classes" and "classes" or "characters"
 
 			mod:set("automatic_curio_target_mode", mode, false)
-
-			if curio_acquisition_provider and type(curio_acquisition_provider.on_setting_changed) == "function" then
-				curio_acquisition_provider.on_setting_changed(mod, "automatic_curio_target_mode")
-			end
+			notify_curio_buyer(mod, "automatic_curio_target_mode")
 
 			if mode == "characters" and curio_acquisition_provider and type(curio_acquisition_provider.request_profile_discovery) == "function" then
 				curio_acquisition_provider.request_profile_discovery()
@@ -585,6 +590,7 @@ local function panel_stepper_entry(mod, layout, view, control_id, setting_id, la
 			local sync = sync_function or Features.sync_quick_discard_settings
 
 			mod:set(setting_id, value, false)
+			notify_curio_buyer(mod, setting_id)
 			sync(mod, layout)
 		end
 
@@ -625,6 +631,7 @@ local function panel_checkbox_entry(mod, layout, view, control_id, setting_id, l
 
 			widget.content.checked = enabled
 			mod:set(setting_id, enabled, false)
+			notify_curio_buyer(mod, setting_id)
 			sync(mod, layout, defer_panel_rebuild and view or nil)
 		end
 	end, function(widget)
@@ -782,6 +789,7 @@ local function panel_checkbox_group_entry(mod, layout, view, control_id, setting
 
 				widget.content[checked_id] = value
 				mod:set(config.setting_id, value, false)
+				notify_curio_buyer(mod, config.setting_id)
 				Features.sync_curio_acquisition_settings(mod, layout, not quick_discard_row and view or nil)
 			end
 		end
@@ -2210,6 +2218,11 @@ end
 
 Features.sync_inventory_sort_setting = function(mod, layout)
 	local enabled = mod:get("prioritize_equipped_favorites") ~= false
+
+	-- Panel toggles save without DMF's change event, and search ranks keep the old flag.
+	if type(Features.search_settings_changed) == "function" then
+		Features.search_settings_changed("prioritize_equipped_favorites")
+	end
 	local panel_checked = {
 		[INVENTORY_SORT_TOGGLE_ID] = enabled,
 		[INVENTORY_FAVORITE_SORT_TOGGLE_ID] = mod:get("prioritize_favorites") ~= false,
